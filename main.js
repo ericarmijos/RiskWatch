@@ -232,13 +232,11 @@ const searchInput = document.getElementById("search-input");
 const searchResults = document.getElementById("search-results");
 const resultCount = document.getElementById("result-count");
 
-// Clears the list, then adds back only the companies that match.
-// Rebuilding from data.js each time is simpler than hiding rows one by one.
+
 function showSearchResults(typedText) {
     const query = typedText.trim().toLowerCase();
     let matchCount = 0;
 
-    // Setting textContent to "" removes every old row from the list
     searchResults.textContent = "";
 
     companies.forEach(function (company) {
@@ -248,15 +246,16 @@ function showSearchResults(typedText) {
         }
     });
 
-    // Tell the user what they are looking at, including when nothing matched
     if (matchCount === 0) {
-        resultCount.textContent = `No companies match "${typedText.trim()}". Try ACME, NWND, or BLPK.`;
+        resultCount.textContent = `No companies match "${typedText.trim()}".`;
     } else if (query === "") {
         resultCount.textContent = `Showing all ${matchCount} companies.`;
     } else {
-        resultCount.textContent = `${matchCount} result(s) for "${typedText.trim()}".`;
+        resultCount.textContent =
+            `${matchCount} result(s) for "${typedText.trim()}".`;
     }
 }
+
 
 // Fills a card's detail line like "Manufacturing · 4 annual reports · Latest: 2026".
 // The SEC search results only have a name, ticker, and CIK, so the backend
@@ -368,41 +367,37 @@ async function showSECResults(searchTerm) {
     searchResults.insertAdjacentElement("afterend", section);
 }
 
+
 if (searchForm && searchInput && searchResults && resultCount) {
 
-    // If the home page sent a search (for example search.html?q=apple),
-    // use it. Otherwise start with an empty search bar.
     const urlParams = new URLSearchParams(window.location.search);
+
     const startingQuery = (
         urlParams.get("q") ||
         urlParams.get("query") ||
         urlParams.get("search") ||
-        Array.from(urlParams.values())[0] ||
         ""
     ).trim();
 
     searchInput.value = startingQuery;
 
-    // Remove the search from the address so reloading the page starts empty
     try {
-        window.history.replaceState(null, "", window.location.pathname);
+        window.history.replaceState(
+            null,
+            "",
+            window.location.pathname
+        );
     } catch (error) {
         console.error("Could not clean the address:", error);
     }
 
-    // Show results when the page first loads
-    showSearchResults(startingQuery);
-    showSECResults(startingQuery);
 
-    // Update both searches as the user types
-    searchInput.addEventListener("input", function () {
-        const query = searchInput.value.trim();
+    // Initial SEC search
+    if (startingQuery.length >= 2) {
+        showSECResults(startingQuery);
+    }
 
-        showSearchResults(query);
-        showSECResults(query);
-    });
-
-    // Handle pressing Enter
+    // Handle searches
     searchForm.addEventListener("submit", function (event) {
         event.preventDefault();
 
@@ -412,6 +407,7 @@ if (searchForm && searchInput && searchResults && resultCount) {
         showSECResults(query);
     });
 }
+
 
 // =========================================================================
 // Company page (company.html)
