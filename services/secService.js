@@ -4,7 +4,8 @@ const SEC_URL = "https://www.sec.gov/files/company_tickers.json";
 async function searchSECCompanies(searchTerm) {
     const response = await fetch(SEC_URL, {
         headers: {
-            "User-Agent": "RiskWatch YourName your-real-email@example.com"
+            "User-Agent": "RiskWatch Your Actual Name your-real-email@domain.com",
+            "Accept": "application/json"
         }
     });
 
