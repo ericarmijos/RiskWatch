@@ -2,6 +2,8 @@
 // Shared script loaded by every page (index, search, company, compare, watchlist).
 // Each block checks that its elements exist before using them, since not
 // every page has every element (e.g. only compare.html has filter buttons).
+// All company and report data comes from the Express backend (real SEC data).
+// There is no data.js.
 
 // Address of the Express backend (app.js)
 const API = "http://localhost:3000";
@@ -33,38 +35,7 @@ if (yearSpan) {
 // Shared helpers (used by more than one page)
 // =========================================================================
 
-// Counts how many risks were new, removed, edited, and unchanged for one
-// company. Several pages show these numbers, so the counting lives in one place.
-function countChanges(ticker) {
-    const counts = { newCount: 0, removedCount: 0, editedCount: 0, unchangedCount: 0 };
-
-    for (const change of riskChanges) {
-        if (change.ticker === ticker) {
-            if (change.status === "new") {
-                counts.newCount += 1;
-            } else if (change.status === "removed") {
-                counts.removedCount += 1;
-            } else if (change.status === "edited") {
-                counts.editedCount += 1;
-            } else {
-                counts.unchangedCount += 1;
-            }
-        }
-    }
-
-    return counts;
-}
-
-// Looks up one company object by its ticker, e.g. "ACME".
-// Returns undefined if no company has that ticker.
-function findCompany(ticker) {
-    // Stretch: .find() returns the first item where the function returns true
-    return companies.find(function (company) {
-        return company.ticker === ticker;
-    });
-}
-
-// Makes one small colored label like "+3 new".
+// Makes one small colored label like "New" or "Important".
 // The CSS class decides the color (green, red, or yellow).
 function createBadge(text, className) {
     const badge = document.createElement("span");
@@ -74,43 +45,48 @@ function createBadge(text, className) {
     return badge;
 }
 
-// Builds one company card: name, which years, colored counts, and a button.
-// Returns the card so the caller decides where to put it on the page.
-function createCompanyCard(company) {
-    const counts = countChanges(company.ticker);
-
-    const card = document.createElement("article");
-    card.classList.add("company-card");
-
-    // Company name links to its company page, e.g. company.html?ticker=ACME
-    const heading = document.createElement("h3");
-    const nameLink = document.createElement("a");
-    nameLink.textContent = `${company.name} (${company.ticker})`;
-    nameLink.setAttribute("href", `company.html?ticker=${company.ticker}`);
-    heading.appendChild(nameLink);
-    card.appendChild(heading);
-
-    const subtitle = document.createElement("p");
-    subtitle.classList.add("card-meta");
-    subtitle.textContent = `${newestYear} vs ${previousYear} report`;
-    card.appendChild(subtitle);
-
-    const badges = document.createElement("div");
-    badges.classList.add("badges");
-    badges.appendChild(createBadge(`+${counts.newCount} new`, "badge-new"));
-    badges.appendChild(createBadge(`-${counts.removedCount} removed`, "badge-removed"));
-    badges.appendChild(createBadge(`${counts.editedCount} edited`, "badge-edited"));
-    card.appendChild(badges);
-
-    const viewLink = document.createElement("a");
-    viewLink.textContent = "View changes";
-    viewLink.setAttribute("href", `compare.html?ticker=${company.ticker}`);
-    viewLink.classList.add("btn");
-    viewLink.classList.add("btn-primary");
-    card.appendChild(viewLink);
-
-    return card;
+// Turns a status from the backend into the word shown on the page
+function getStatusLabel(status) {
+    if (status === "new") {
+        return "New";
+    } else if (status === "removed") {
+        return "Removed";
+    } else if (status === "edited") {
+        return "Edited";
+    } else {
+        return "Unchanged";
+    }
 }
+
+// ----- Notes storage -----
+// Notes are kept in the browser (localStorage) so a note written on the
+// Compare page is still there on the Notes page.
+const NOTES_KEY = "riskwatch-notes";
+
+function loadNotes() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]");
+        return Array.isArray(saved) ? saved : [];
+    } catch (error) {
+        console.error("Could not read saved notes:", error);
+        return [];
+    }
+}
+
+function saveNotes() {
+    try {
+        localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+    } catch (error) {
+        console.error("Could not save notes:", error);
+    }
+}
+
+let notes = loadNotes();
+
+// New notes get the next id after the highest saved one
+let nextNoteId = notes.reduce(function (highest, note) {
+    return Math.max(highest, Number(note.id) || 0);
+}, 0) + 1;
 
 // ----- Watchlist API helpers (talk to the Express backend + SQLite) -----
 
@@ -150,21 +126,6 @@ function removeFromWatchlist(ticker) {
 }
 
 // =========================================================================
-// Home page (index.html)
-// =========================================================================
-
-// ----- "Recently filed reports" cards -----
-// One card per company, built from the companies array in data.js
-const recentCards = document.getElementById("recent-cards");
-
-if (recentCards) {
-    companies.forEach(function (company) {
-        const card = createCompanyCard(company);
-        recentCards.appendChild(card);
-    });
-}
-
-// =========================================================================
 // Search page (search.html)
 // =========================================================================
 
@@ -187,75 +148,10 @@ async function searchSECCompanies(searchTerm) {
     }
 }
 
-// Returns true if the company's name or ticker contains the search text.
-// Both sides are lowercased so "acme", "ACME", and "Acme" all match.
-function matchesSearch(company, query) {
-    const name = company.name.toLowerCase();
-    const ticker = company.ticker.toLowerCase();
-    return name.includes(query) || ticker.includes(query);
-}
-
-// Builds one row in the results list: name, details, and an Open button
-function createResultItem(company) {
-    const item = document.createElement("li");
-    item.classList.add("result-item");
-
-    const info = document.createElement("div");
-
-    const heading = document.createElement("h3");
-    const nameLink = document.createElement("a");
-    nameLink.textContent = `${company.name} (${company.ticker})`;
-    nameLink.setAttribute("href", `company.html?ticker=${company.ticker}`);
-    heading.appendChild(nameLink);
-    info.appendChild(heading);
-
-    // reports[0] is the newest report, because data.js lists newest first
-    const details = document.createElement("p");
-    details.classList.add("card-meta");
-    details.textContent = `${company.industry} · ${company.reports.length} annual reports · Latest: ${company.reports[0].year}`;
-    info.appendChild(details);
-
-    item.appendChild(info);
-
-    const openLink = document.createElement("a");
-    openLink.textContent = "Open company";
-    openLink.setAttribute("href", `company.html?ticker=${company.ticker}`);
-    openLink.classList.add("btn");
-    openLink.classList.add("btn-primary");
-    item.appendChild(openLink);
-
-    return item;
-}
-
 const searchForm = document.getElementById("search-form");
 const searchInput = document.getElementById("search-input");
 const searchResults = document.getElementById("search-results");
 const resultCount = document.getElementById("result-count");
-
-
-function showSearchResults(typedText) {
-    const query = typedText.trim().toLowerCase();
-    let matchCount = 0;
-
-    searchResults.textContent = "";
-
-    companies.forEach(function (company) {
-        if (matchesSearch(company, query)) {
-            searchResults.appendChild(createResultItem(company));
-            matchCount += 1;
-        }
-    });
-
-    if (matchCount === 0) {
-        resultCount.textContent = `No companies match "${typedText.trim()}".`;
-    } else if (query === "") {
-        resultCount.textContent = `Showing all ${matchCount} companies.`;
-    } else {
-        resultCount.textContent =
-            `${matchCount} result(s) for "${typedText.trim()}".`;
-    }
-}
-
 
 // Fills a card's detail line like "Manufacturing · 4 annual reports · Latest: 2026".
 // The SEC search results only have a name, ticker, and CIK, so the backend
@@ -291,6 +187,7 @@ async function showSECResults(searchTerm) {
     if (query.length < 2) {
         const old = document.getElementById("sec-results-section");
         if (old) old.remove();
+        if (resultCount) resultCount.textContent = "";
         return;
     }
 
@@ -312,7 +209,7 @@ async function showSECResults(searchTerm) {
 
     const list = document.createElement("ul");
     list.setAttribute("id", "sec-results");
-    list.className = searchResults.className; // same look as the local list
+    list.className = "search-results"; // same look as the old local list
     section.appendChild(list);
 
     if (results.length === 0) {
@@ -321,8 +218,7 @@ async function showSECResults(searchTerm) {
         section.appendChild(message);
     } else {
         results.forEach(function (company, index) {
-            // The company page gets the name and ticker from the address,
-            // since SEC companies are not in data.js
+            // The company page gets the name and ticker from the address
             const href =
                 `company.html?ticker=${encodeURIComponent(company.ticker)}` +
                 `&name=${encodeURIComponent(company.title)}`;
@@ -363,12 +259,21 @@ async function showSECResults(searchTerm) {
         });
     }
 
-    // Place it directly after the local results list
-    searchResults.insertAdjacentElement("afterend", section);
+    if (resultCount) {
+        resultCount.textContent = results.length === 0
+            ? ""
+            : `${results.length} result(s) for "${query}".`;
+    }
+
+    // Place the results where the old list was (or after the search form)
+    if (searchResults) {
+        searchResults.insertAdjacentElement("afterend", section);
+    } else {
+        searchForm.insertAdjacentElement("afterend", section);
+    }
 }
 
-
-if (searchForm && searchInput && searchResults && resultCount) {
+if (searchForm && searchInput) {
 
     const urlParams = new URLSearchParams(window.location.search);
 
@@ -391,7 +296,6 @@ if (searchForm && searchInput && searchResults && resultCount) {
         console.error("Could not clean the address:", error);
     }
 
-
     // Initial SEC search
     if (startingQuery.length >= 2) {
         showSECResults(startingQuery);
@@ -403,113 +307,13 @@ if (searchForm && searchInput && searchResults && resultCount) {
 
         const query = searchInput.value.trim();
 
-        showSearchResults(query);
         showSECResults(query);
     });
 }
 
-
 // =========================================================================
 // Company page (company.html)
 // =========================================================================
-
-// Builds the list of risk paragraphs in one year's report.
-// The prototype only stores text for the newest pair of years:
-//   newest year   = every paragraph that was not removed (uses newText)
-//   previous year = every paragraph that was not new     (uses oldText)
-// Older years return an empty array.
-function getRisksForYear(ticker, year) {
-    const risks = [];
-
-    for (const change of riskChanges) {
-        if (change.ticker === ticker) {
-            if (year === newestYear && change.status !== "removed") {
-                risks.push({ title: change.title, text: change.newText });
-            } else if (year === previousYear && change.status !== "new") {
-                risks.push({ title: change.title, text: change.oldText });
-            }
-        }
-    }
-
-    return risks;
-}
-
-// Builds one report row with a "Read risks" button that shows or hides
-// that year's risk paragraphs underneath it
-function createReportItem(ticker, report) {
-    const item = document.createElement("li");
-    item.classList.add("report-item");
-
-    const row = document.createElement("div");
-    row.classList.add("report-row");
-
-    const info = document.createElement("div");
-    const heading = document.createElement("h3");
-    heading.textContent = `${report.year} Annual Report`;
-    info.appendChild(heading);
-
-    const details = document.createElement("p");
-    details.classList.add("card-meta");
-    details.textContent = `Filed ${report.filed} · Risk Factors: ${report.paragraphs} paragraphs`;
-    info.appendChild(details);
-    row.appendChild(info);
-
-    const toggleButton = document.createElement("button");
-    toggleButton.setAttribute("type", "button");
-    toggleButton.setAttribute("aria-expanded", "false");
-    toggleButton.classList.add("btn");
-    toggleButton.classList.add("btn-secondary");
-    toggleButton.textContent = "Read risks";
-    row.appendChild(toggleButton);
-
-    item.appendChild(row);
-
-    // The paragraphs start hidden; the "hidden" class sets display: none
-    const riskList = document.createElement("div");
-    riskList.classList.add("risk-list");
-    riskList.classList.add("hidden");
-
-    const risks = getRisksForYear(ticker, report.year);
-
-    if (risks.length === 0) {
-        const message = document.createElement("p");
-        message.textContent = `Sample risk text is only included for ${newestYear} and ${previousYear} in this prototype.`;
-        riskList.appendChild(message);
-    } else {
-        risks.forEach(function (risk) {
-            const paragraph = document.createElement("div");
-            paragraph.classList.add("risk-paragraph");
-
-            const title = document.createElement("h4");
-            title.textContent = risk.title;
-            paragraph.appendChild(title);
-
-            const text = document.createElement("p");
-            text.textContent = risk.text;
-            paragraph.appendChild(text);
-
-            riskList.appendChild(paragraph);
-        });
-    }
-
-    item.appendChild(riskList);
-
-    // Same toggle idea as the hamburger menu: flip a class, then update
-    // the button text and aria-expanded to match
-    toggleButton.addEventListener("click", function () {
-        riskList.classList.toggle("hidden");
-
-        if (riskList.classList.contains("hidden")) {
-            toggleButton.textContent = "Read risks";
-            toggleButton.setAttribute("aria-expanded", "false");
-        } else {
-            toggleButton.textContent = "Hide risks";
-            toggleButton.setAttribute("aria-expanded", "true");
-        }
-    });
-
-    return item;
-}
 
 const companyName = document.getElementById("company-name");
 const companyMeta = document.getElementById("company-meta");
@@ -535,6 +339,7 @@ async function updateWatchlistButton(ticker) {
 
 // Wires the company page button to the database. Clicking adds the company
 // if it is not saved yet, or removes it if it is.
+// "name" can be a string or a function that returns the current name.
 function setupWatchlistButton(ticker, name) {
     updateWatchlistButton(ticker);
 
@@ -553,7 +358,8 @@ function setupWatchlistButton(ticker, name) {
                     ? `Removed ${ticker} from your watchlist.`
                     : `Could not remove (status ${response.status}).`;
             } else {
-                const response = await saveToWatchlist(ticker, name);
+                const currentName = typeof name === "function" ? name() : name;
+                const response = await saveToWatchlist(ticker, currentName);
                 if (response.ok) {
                     watchlistMessage.textContent = `Added ${ticker} to your watchlist.`;
                 } else if (response.status === 409) {
@@ -582,59 +388,18 @@ function fillYearSelect(select, reports) {
     });
 }
 
-// Fills the page with one company's details, reports, and forms
-function showCompanyPage(company) {
-    companyName.textContent = `${company.name} (${company.ticker})`;
-    companyMeta.textContent = `Industry: ${company.industry} | Annual reports on file: ${company.reports.length}`;
-    document.title = `RiskWatch | ${company.name}`;
-
-    company.reports.forEach(function (report) {
-        reportList.appendChild(createReportItem(company.ticker, report));
-    });
-
-    // ----- Add to / remove from watchlist (saved in the database) -----
-    setupWatchlistButton(company.ticker, company.name);
-
-    // ----- Compare form -----
-    // Default to the two newest reports, since that pair has sample changes
-    fillYearSelect(newerSelect, company.reports);
-    fillYearSelect(olderSelect, company.reports);
-    newerSelect.value = company.reports[0].year;
-    olderSelect.value = company.reports[1].year;
-
-    compareForm.addEventListener("submit", function (event) {
-        event.preventDefault();
-
-        // A dropdown's value is always a string, so turn it into a number
-        // before comparing years
-        const newer = Number(newerSelect.value);
-        const older = Number(olderSelect.value);
-
-        if (newer <= older) {
-            compareError.textContent = "The newer report must be a later year than the older report.";
-        } else if (newer !== newestYear || older !== previousYear) {
-            compareError.textContent = `This prototype only has sample changes for ${newestYear} vs ${previousYear}.`;
-        } else {
-            compareError.textContent = "";
-            // Go to the compare page for this company
-            window.location.href = `compare.html?ticker=${company.ticker}`;
-        }
-    });
-}
-
-// Shown for companies that come from the SEC search (not in data.js).
-// There are no sample reports for them, so only the watchlist button works.
-// Turns an SEC date like "2025-10-31" into "Oct 2025", matching data.js
+// Turns an SEC date like "2025-10-31" into "Oct 2025"
 function formatFiledDate(dateText) {
     const date = new Date(`${dateText}T00:00:00`);
     return date.toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 
-// Builds one report row for an SEC filing. Same layout as createReportItem,
-// but the button opens the real 10-K on sec.gov instead of showing sample risks.
+// Builds one report row for an SEC filing. The button opens the real 10-K
+// on sec.gov.
 function createSECReportItem(filing) {
     const item = document.createElement("li");
     item.classList.add("report-item");
+    item.setAttribute("data-year", filing.year);
 
     const row = document.createElement("div");
     row.classList.add("report-row");
@@ -664,16 +429,38 @@ function createSECReportItem(filing) {
 }
 
 async function showSECCompanyPage(ticker, name) {
-    companyName.textContent = `${name} (${ticker})`;
+    // If the address has no name, the ticker stands in until the backend answers
+    let displayName = name || ticker;
+
+    companyName.textContent = `${displayName} (${ticker})`;
     companyMeta.textContent = "Loading annual reports...";
-    document.title = `RiskWatch | ${name}`;
+    document.title = `RiskWatch | ${displayName}`;
 
     // The watchlist button and compare form work even if the reports fail to load
-    setupWatchlistButton(ticker, name);
+    setupWatchlistButton(ticker, function () {
+        return displayName;
+    });
 
+    // Send the two chosen years to the compare page
     compareForm.addEventListener("submit", function (event) {
         event.preventDefault();
-        compareError.textContent = "Risk comparisons are only available for the sample companies in this prototype.";
+
+        const newer = newerSelect.value;
+        const older = olderSelect.value;
+
+        if (!newer || !older || Number(newer) <= Number(older)) {
+            compareError.textContent =
+                "Please select two valid report years, with the newer year first.";
+            return;
+        }
+
+        compareError.textContent = "";
+
+        window.location.href =
+            `compare.html?ticker=${encodeURIComponent(ticker)}` +
+            `&name=${encodeURIComponent(displayName)}` +
+            `&newer=${encodeURIComponent(newer)}` +
+            `&older=${encodeURIComponent(older)}`;
     });
 
     // ----- Annual reports from the SEC (through the backend) -----
@@ -688,6 +475,13 @@ async function showSECCompanyPage(ticker, name) {
         }
 
         filings = data.filings || [];
+
+        // Use the official company name when the address did not include one
+        if (!name && data.company) {
+            displayName = data.company;
+            companyName.textContent = `${displayName} (${ticker})`;
+            document.title = `RiskWatch | ${displayName}`;
+        }
     } catch (error) {
         console.error("Filings error:", error);
         companyMeta.textContent = "Annual reports are not available right now.";
@@ -700,7 +494,7 @@ async function showSECCompanyPage(ticker, name) {
         reportList.appendChild(createSECReportItem(filing));
     });
 
-    // Same dropdowns as the sample companies, filled with the real years
+    // Dropdowns filled with the real years
     fillYearSelect(newerSelect, filings);
     fillYearSelect(olderSelect, filings);
 
@@ -710,10 +504,10 @@ async function showSECCompanyPage(ticker, name) {
     }
 }
 
-// Shown when the address has no ticker, or one that is not in data.js
+// Shown when the address has no ticker
 function showCompanyNotFound() {
     companyName.textContent = "Company not found";
-    companyMeta.textContent = "Try searching for ACME, NWND, or BLPK.";
+    companyMeta.textContent = "Search for a company to see its annual reports.";
     watchlistButton.classList.add("hidden");
 
     const searchLink = document.createElement("a");
@@ -729,12 +523,9 @@ function showCompanyNotFound() {
 if (companyName && reportList && watchlistButton && compareForm) {
     const params = new URLSearchParams(window.location.search);
     const ticker = params.get("ticker");
-    const company = findCompany(ticker);
 
-    if (company) {
-        showCompanyPage(company);
-    } else if (ticker && params.get("name")) {
-        showSECCompanyPage(ticker, params.get("name"));
+    if (ticker) {
+        showSECCompanyPage(ticker, params.get("name") || "");
     } else {
         showCompanyNotFound();
     }
@@ -743,17 +534,6 @@ if (companyName && reportList && watchlistButton && compareForm) {
 // =========================================================================
 // Notes helpers (used by the compare page and the notes page)
 // =========================================================================
-
-// New notes get the next id after the sample notes in data.js
-let nextNoteId = sampleNotes.length + 1;
-
-// Looks up one risk change by its id, e.g. "ACME-3"
-function findChange(changeId) {
-    // Stretch: .find(), same as findCompany above
-    return riskChanges.find(function (change) {
-        return change.id === changeId;
-    });
-}
 
 // Makes the Normal / Important dropdown used by every note form
 function createFlagSelect(id) {
@@ -776,19 +556,6 @@ function createFlagSelect(id) {
 // =========================================================================
 // Compare page (compare.html)
 // =========================================================================
-
-// Turns a status from data.js into the word shown on the page
-function getStatusLabel(status) {
-    if (status === "new") {
-        return "New";
-    } else if (status === "removed") {
-        return "Removed";
-    } else if (status === "edited") {
-        return "Edited";
-    } else {
-        return "Unchanged";
-    }
-}
 
 // Builds one saved note: its text, plus an "Important" label if flagged
 function createNoteItem(note) {
@@ -830,21 +597,21 @@ function createChangeSide(label, text) {
 }
 
 // Builds the hidden "+ Note" form for one change. When saved, the note is
-// added to the sampleNotes array (in memory only) and shown under the change.
+// stored in the browser and shown under the change.
 function createNoteForm(change, notesBox, noteButton) {
     const form = document.createElement("form");
     form.classList.add("note-form");
     form.classList.add("hidden");
     form.setAttribute("novalidate", "");
 
-    // Each label needs a unique id to point at, so the change id is used
+    // Each label needs a unique id to point at, so the change key is used
     const textGroup = document.createElement("div");
     textGroup.classList.add("form-group");
     const textLabel = document.createElement("label");
-    textLabel.setAttribute("for", `note-text-${change.id}`);
+    textLabel.setAttribute("for", `note-text-${change.noteKey}`);
     textLabel.textContent = "Your note";
     const textArea = document.createElement("textarea");
-    textArea.setAttribute("id", `note-text-${change.id}`);
+    textArea.setAttribute("id", `note-text-${change.noteKey}`);
     textArea.setAttribute("rows", "3");
     textArea.setAttribute("placeholder", "Why does this change matter?");
     textGroup.appendChild(textLabel);
@@ -854,9 +621,9 @@ function createNoteForm(change, notesBox, noteButton) {
     const flagGroup = document.createElement("div");
     flagGroup.classList.add("form-group");
     const flagLabel = document.createElement("label");
-    flagLabel.setAttribute("for", `note-flag-${change.id}`);
+    flagLabel.setAttribute("for", `note-flag-${change.noteKey}`);
     flagLabel.textContent = "Flag";
-    const flagSelect = createFlagSelect(`note-flag-${change.id}`);
+    const flagSelect = createFlagSelect(`note-flag-${change.noteKey}`);
     flagGroup.appendChild(flagLabel);
     flagGroup.appendChild(flagSelect);
     form.appendChild(flagGroup);
@@ -882,14 +649,20 @@ function createNoteForm(change, notesBox, noteButton) {
             return;
         }
 
+        // The note keeps what it needs to show up on the Notes page later
         const note = {
             id: nextNoteId,
-            changeId: change.id,
+            changeKey: change.noteKey,
+            ticker: change.ticker,
+            title: change.title,
+            status: change.status,
+            compareUrl: change.compareUrl,
             text: noteText,
             important: flagSelect.value === "important"
         };
         nextNoteId += 1;
-        sampleNotes.push(note);
+        notes.push(note);
+        saveNotes();
 
         notesBox.appendChild(createNoteItem(note));
 
@@ -908,7 +681,7 @@ function createNoteForm(change, notesBox, noteButton) {
 // side, any saved notes, and the "+ Note" button and form.
 // The status class (e.g. "change-new") sets the color and is also what the
 // filter buttons look for.
-function createChangeRow(change) {
+function createChangeRow(change, olderLabel, newerLabel) {
     const row = document.createElement("article");
     row.classList.add("change-row");
     row.classList.add(`change-${change.status}`);
@@ -934,15 +707,15 @@ function createChangeRow(change) {
 
     const sides = document.createElement("div");
     sides.classList.add("change-sides");
-    sides.appendChild(createChangeSide(`${previousYear} report (older)`, change.oldText));
-    sides.appendChild(createChangeSide(`${newestYear} report (newer)`, change.newText));
+    sides.appendChild(createChangeSide(olderLabel, change.oldText));
+    sides.appendChild(createChangeSide(newerLabel, change.newText));
     row.appendChild(sides);
 
-    // Show notes that already exist for this change (from data.js)
+    // Show notes already saved for this change
     const notesBox = document.createElement("div");
     notesBox.classList.add("change-notes");
-    sampleNotes.forEach(function (note) {
-        if (note.changeId === change.id) {
+    notes.forEach(function (note) {
+        if (note.changeKey === change.noteKey) {
             notesBox.appendChild(createNoteItem(note));
         }
     });
@@ -970,7 +743,6 @@ function createChangeRow(change) {
 const changeList = document.getElementById("change-list");
 const compareTitle = document.getElementById("compare-title");
 const companyPicker = document.getElementById("company-picker");
-const companySelect = document.getElementById("company-select");
 
 // Shows only rows whose status matches the clicked filter ("all" shows every row)
 function applyFilter(status) {
@@ -985,49 +757,8 @@ function applyFilter(status) {
     });
 }
 
-if (changeList && compareTitle && companyPicker && companySelect) {
-    // Use ?ticker= from the address; if it is missing (e.g. the Compare nav
-    // link) or unknown, fall back to the first company so the page is never empty
-    const params = new URLSearchParams(window.location.search);
-    let company = findCompany(params.get("ticker"));
-
-    if (!company) {
-        company = companies[0];
-    }
-
-    compareTitle.textContent = `${company.name} (${company.ticker}): ${newestYear} vs ${previousYear} report`;
-    document.title = `RiskWatch | Compare ${company.ticker}`;
-
-    // ----- Company picker -----
-    companies.forEach(function (choice) {
-        const optionElement = document.createElement("option");
-        optionElement.setAttribute("value", choice.ticker);
-        optionElement.textContent = `${choice.name} (${choice.ticker})`;
-        companySelect.appendChild(optionElement);
-    });
-    companySelect.value = company.ticker;
-
-    companyPicker.addEventListener("submit", function (event) {
-        event.preventDefault();
-        window.location.href = `compare.html?ticker=${companySelect.value}`;
-    });
-
-    // ----- Summary counts -----
-    const counts = countChanges(company.ticker);
-    document.getElementById("count-new").textContent = counts.newCount;
-    document.getElementById("count-removed").textContent = counts.removedCount;
-    document.getElementById("count-edited").textContent = counts.editedCount;
-    document.getElementById("count-unchanged").textContent = counts.unchangedCount;
-
-    // ----- Change rows -----
-    riskChanges.forEach(function (change) {
-        if (change.ticker === company.ticker) {
-            changeList.appendChild(createChangeRow(change));
-        }
-    });
-
-    // ----- Filter buttons -----
-    // Each object pairs a button with the status it shows
+// Wires up the All / New / Removed / Edited buttons
+function setupFilterButtons() {
     const filters = [
         { buttonId: "filter-all", status: "all" },
         { buttonId: "filter-new", status: "new" },
@@ -1038,6 +769,10 @@ if (changeList && compareTitle && companyPicker && companySelect) {
 
     filters.forEach(function (filter) {
         const button = document.getElementById(filter.buttonId);
+
+        if (!button) {
+            return;
+        }
 
         button.addEventListener("click", function () {
             applyFilter(filter.status);
@@ -1053,6 +788,112 @@ if (changeList && compareTitle && companyPicker && companySelect) {
     });
 }
 
+// Asks the backend to download both 10-Ks and compare their Risk Factors,
+// then shows one row per change.
+async function showSECComparePage(ticker, name, newer, older) {
+    compareTitle.textContent = `${name} (${ticker}): ${newer} vs ${older} report`;
+    document.title = `RiskWatch | Compare ${ticker}`;
+
+    // The company dropdown is not used (companies come from Search)
+    if (companyPicker) {
+        companyPicker.classList.add("hidden");
+    }
+
+    const status = document.createElement("p");
+    status.textContent = "Downloading and comparing the reports. This can take a few seconds...";
+    changeList.appendChild(status);
+
+    try {
+        const url =
+            `${API}/api/sec/compare?ticker=${encodeURIComponent(ticker)}` +
+            `&newer=${encodeURIComponent(newer)}&older=${encodeURIComponent(older)}`;
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Comparison failed");
+        }
+
+        status.remove();
+
+        const compareUrl =
+            `compare.html?ticker=${encodeURIComponent(ticker)}` +
+            `&name=${encodeURIComponent(name)}` +
+            `&newer=${encodeURIComponent(newer)}` +
+            `&older=${encodeURIComponent(older)}`;
+
+        const counts = { new: 0, removed: 0, edited: 0, unchanged: 0 };
+
+        data.changes.forEach(function (change) {
+            counts[change.status] += 1;
+
+            // Notes are tied to this company, this pair of years, and this change
+            change.noteKey = `${ticker}-${older}-${newer}-${change.id}`;
+            change.compareUrl = compareUrl;
+
+            changeList.appendChild(
+                createChangeRow(change, `${older} report (older)`, `${newer} report (newer)`)
+            );
+        });
+
+        document.getElementById("count-new").textContent = counts.new;
+        document.getElementById("count-removed").textContent = counts.removed;
+        document.getElementById("count-edited").textContent = counts.edited;
+        document.getElementById("count-unchanged").textContent = counts.unchanged;
+
+        if (data.changes.length === 0) {
+            const empty = document.createElement("p");
+            empty.textContent = "No risk paragraphs were found to compare.";
+            changeList.appendChild(empty);
+        }
+
+        setupFilterButtons();
+    } catch (error) {
+        console.error("SEC compare error:", error);
+        status.textContent = error.message || "Could not compare those reports right now.";
+    }
+}
+
+// Shown when the Compare page is opened without a company and two years
+// (for example from the nav link)
+function showCompareEmpty() {
+    if (companyPicker) {
+        companyPicker.classList.add("hidden");
+    }
+
+    const message = document.createElement("p");
+    message.textContent = "Open a company from Search, pick two report years, and click Compare. ";
+
+    const searchLink = document.createElement("a");
+    searchLink.textContent = "Go to Search";
+    searchLink.setAttribute("href", "search.html");
+    searchLink.classList.add("btn");
+    searchLink.classList.add("btn-secondary");
+
+    changeList.appendChild(message);
+    changeList.appendChild(searchLink);
+}
+
+if (changeList && compareTitle) {
+    // Arrives as ?ticker=...&name=...&newer=...&older=...
+    const compareParams = new URLSearchParams(window.location.search);
+    const compareTicker = compareParams.get("ticker");
+    const compareNewer = compareParams.get("newer");
+    const compareOlder = compareParams.get("older");
+
+    if (compareTicker && compareNewer && compareOlder) {
+        showSECComparePage(
+            compareTicker,
+            compareParams.get("name") || compareTicker,
+            compareNewer,
+            compareOlder
+        );
+    } else {
+        showCompareEmpty();
+    }
+}
+
 // =========================================================================
 // Watchlist & Notes page (watchlist.html): Watchlist section
 // =========================================================================
@@ -1061,10 +902,8 @@ const watchlistBody = document.getElementById("watchlist-body");
 const watchlistTable = document.getElementById("watchlist-table");
 const watchlistEmpty = document.getElementById("watchlist-empty");
 const watchlistAddForm = document.getElementById("watchlist-add-form");
-const watchlistAddSelect = document.getElementById("watchlist-add-select");
-const watchlistAddButton = document.getElementById("watchlist-add-btn");
 
-// Builds the Remove button used by both kinds of watchlist rows.
+// Builds the Remove button for a watchlist row.
 // Deletes the row from the database, then redraws the table.
 function createRemoveButton(ticker) {
     const removeButton = document.createElement("button");
@@ -1088,73 +927,25 @@ function createRemoveButton(ticker) {
     return removeButton;
 }
 
-// Builds one table row for a company from data.js: company, latest report,
-// change counts, and buttons
-function createWatchlistRow(company) {
-    const counts = countChanges(company.ticker);
-    const latestReport = company.reports[0];
-
-    const row = document.createElement("tr");
-
-    const nameCell = document.createElement("td");
-    const nameLink = document.createElement("a");
-    nameLink.textContent = `${company.name} (${company.ticker})`;
-    nameLink.setAttribute("href", `company.html?ticker=${company.ticker}`);
-    nameCell.appendChild(nameLink);
-    row.appendChild(nameCell);
-
-    const reportCell = document.createElement("td");
-    reportCell.textContent = `${latestReport.year} (filed ${latestReport.filed})`;
-    row.appendChild(reportCell);
-
-    const changesCell = document.createElement("td");
-    const badges = document.createElement("div");
-    badges.classList.add("badges");
-    badges.appendChild(createBadge(`+${counts.newCount} new`, "badge-new"));
-    badges.appendChild(createBadge(`-${counts.removedCount} removed`, "badge-removed"));
-    badges.appendChild(createBadge(`${counts.editedCount} edited`, "badge-edited"));
-    changesCell.appendChild(badges);
-    row.appendChild(changesCell);
-
-    const actionsCell = document.createElement("td");
-    const actions = document.createElement("div");
-    actions.classList.add("table-actions");
-
-    const viewLink = document.createElement("a");
-    viewLink.textContent = "View changes";
-    viewLink.setAttribute("href", `compare.html?ticker=${company.ticker}`);
-    viewLink.classList.add("btn");
-    viewLink.classList.add("btn-secondary");
-    actions.appendChild(viewLink);
-
-    actions.appendChild(createRemoveButton(company.ticker));
-
-    actionsCell.appendChild(actions);
-    row.appendChild(actionsCell);
-
-    return row;
-}
-
 // Finds the company name in a saved watchlist row. Depending on how the
 // database table was built, the column may be called name, title, etc.
 function getSavedName(saved) {
     return saved.name || saved.title || saved.company_name || saved.companyName || saved.ticker;
 }
 
-// Builds one table row for a company saved from the SEC search.
-// These are not in data.js, so there are no reports or change counts.
-function createSECWatchlistRow(saved) {
+// Builds one table row for a saved company
+function createWatchlistRow(saved) {
     const row = document.createElement("tr");
+
+    const savedName = getSavedName(saved);
+    const href =
+        `company.html?ticker=${encodeURIComponent(saved.ticker)}` +
+        `&name=${encodeURIComponent(savedName)}`;
 
     const nameCell = document.createElement("td");
     const nameLink = document.createElement("a");
-    const savedName = getSavedName(saved);
     nameLink.textContent = `${savedName} (${saved.ticker})`;
-    nameLink.setAttribute(
-        "href",
-        `company.html?ticker=${encodeURIComponent(saved.ticker)}` +
-        `&name=${encodeURIComponent(savedName)}`
-    );
+    nameLink.setAttribute("href", href);
     nameCell.appendChild(nameLink);
     row.appendChild(nameCell);
 
@@ -1165,12 +956,20 @@ function createSECWatchlistRow(saved) {
         : `Added ${addedDate.toLocaleDateString()}`;
     row.appendChild(infoCell);
 
-    // No change counts for SEC companies
+    // Spare column (kept so the table lines up with its headings)
     row.appendChild(document.createElement("td"));
 
     const actionsCell = document.createElement("td");
     const actions = document.createElement("div");
     actions.classList.add("table-actions");
+
+    const openLink = document.createElement("a");
+    openLink.textContent = "View reports";
+    openLink.setAttribute("href", href);
+    openLink.classList.add("btn");
+    openLink.classList.add("btn-secondary");
+    actions.appendChild(openLink);
+
     actions.appendChild(createRemoveButton(saved.ticker));
     actionsCell.appendChild(actions);
     row.appendChild(actionsCell);
@@ -1178,54 +977,15 @@ function createSECWatchlistRow(saved) {
     return row;
 }
 
-// Refills the "Add a company" dropdown with data.js companies that are not
-// saved yet. If every one is already saved, the dropdown and button are disabled.
-function fillWatchlistAddSelect(savedRows) {
-    watchlistAddSelect.textContent = "";
-    let availableCount = 0;
-
-    companies.forEach(function (company) {
-        const alreadySaved = savedRows.some(function (saved) {
-            return saved.ticker === company.ticker;
-        });
-
-        if (!alreadySaved) {
-            const option = document.createElement("option");
-            option.setAttribute("value", company.ticker);
-            option.textContent = `${company.name} (${company.ticker})`;
-            watchlistAddSelect.appendChild(option);
-            availableCount += 1;
-        }
-    });
-
-    if (availableCount === 0) {
-        const option = document.createElement("option");
-        option.setAttribute("value", "");
-        option.textContent = "All sample companies are on your watchlist";
-        watchlistAddSelect.appendChild(option);
-        watchlistAddSelect.setAttribute("disabled", "");
-        watchlistAddButton.setAttribute("disabled", "");
-    } else {
-        watchlistAddSelect.removeAttribute("disabled");
-        watchlistAddButton.removeAttribute("disabled");
-    }
-}
-
 // Redraws the table from the database (GET /watchlist). Called on page load
-// and after every add or remove, so the page always matches the database.
+// and after every remove, so the page always matches the database.
 async function showWatchlist() {
     const rows = await loadWatchlist();
 
     watchlistBody.textContent = "";
 
     rows.forEach(function (saved) {
-        const company = findCompany(saved.ticker);
-
-        if (company) {
-            watchlistBody.appendChild(createWatchlistRow(company));
-        } else {
-            watchlistBody.appendChild(createSECWatchlistRow(saved));
-        }
+        watchlistBody.appendChild(createWatchlistRow(saved));
     });
 
     // Swap the table for a friendly message when nothing is left
@@ -1236,29 +996,16 @@ async function showWatchlist() {
         watchlistTable.classList.remove("hidden");
         watchlistEmpty.classList.add("hidden");
     }
-
-    fillWatchlistAddSelect(rows);
 }
 
-if (watchlistBody && watchlistTable && watchlistAddForm) {
+if (watchlistBody && watchlistTable && watchlistEmpty) {
+    // Companies are added from their own page, so the sample-company
+    // "Add a company" form is not needed
+    if (watchlistAddForm) {
+        watchlistAddForm.classList.add("hidden");
+    }
+
     showWatchlist();
-
-    watchlistAddForm.addEventListener("submit", async function (event) {
-        event.preventDefault();
-
-        const ticker = watchlistAddSelect.value;
-        const company = findCompany(ticker);
-
-        if (ticker !== "" && company) {
-            try {
-                await saveToWatchlist(company.ticker, company.name);
-            } catch (error) {
-                console.error("Add error:", error);
-            }
-
-            showWatchlist();
-        }
-    });
 }
 
 // =========================================================================
@@ -1344,6 +1091,7 @@ function createNoteEditForm(note) {
 
         note.text = newText;
         note.important = flagSelect.value === "important";
+        saveNotes();
         editingNoteId = null;
         showNotes();
     });
@@ -1360,17 +1108,20 @@ function createNoteEditForm(note) {
 // Builds one note card: which change it is about, the note, and buttons.
 // If this note is being edited, the edit form shows instead of the text.
 function createNoteCard(note) {
-    const change = findChange(note.changeId);
-
     const card = document.createElement("article");
     card.classList.add("note-card");
 
     const header = document.createElement("div");
     header.classList.add("note-card-header");
-    header.appendChild(createBadge(getStatusLabel(change.status), `badge-${change.status}`));
+
+    if (note.status) {
+        header.appendChild(createBadge(getStatusLabel(note.status), `badge-${note.status}`));
+    }
 
     const title = document.createElement("h3");
-    title.textContent = `${change.ticker}: ${change.title}`;
+    title.textContent = note.title
+        ? `${note.ticker}: ${note.title}`
+        : "General note";
     header.appendChild(title);
 
     if (note.important) {
@@ -1390,12 +1141,14 @@ function createNoteCard(note) {
     const actions = document.createElement("div");
     actions.classList.add("note-actions");
 
-    const viewLink = document.createElement("a");
-    viewLink.textContent = "View change";
-    viewLink.setAttribute("href", `compare.html?ticker=${change.ticker}`);
-    viewLink.classList.add("btn");
-    viewLink.classList.add("btn-secondary");
-    actions.appendChild(viewLink);
+    if (note.compareUrl) {
+        const viewLink = document.createElement("a");
+        viewLink.textContent = "View change";
+        viewLink.setAttribute("href", note.compareUrl);
+        viewLink.classList.add("btn");
+        viewLink.classList.add("btn-secondary");
+        actions.appendChild(viewLink);
+    }
 
     const editButton = document.createElement("button");
     editButton.setAttribute("type", "button");
@@ -1420,45 +1173,43 @@ function createNoteCard(note) {
 
     // indexOf finds this exact note object in the array so splice can remove it
     deleteButton.addEventListener("click", function () {
-        const position = sampleNotes.indexOf(note);
-        sampleNotes.splice(position, 1);
+        const position = notes.indexOf(note);
+        notes.splice(position, 1);
+        saveNotes();
         showNotes();
     });
 
     return card;
 }
 
-// Redraws every note card from the sampleNotes array, plus the count line.
-// Same idea as showWatchlist: change the array, then redraw.
+// Redraws every note card from the notes array, plus the count line.
 function showNotes() {
     notesList.textContent = "";
     let importantCount = 0;
 
-    sampleNotes.forEach(function (note) {
+    notes.forEach(function (note) {
         notesList.appendChild(createNoteCard(note));
         if (note.important) {
             importantCount += 1;
         }
     });
 
-    if (sampleNotes.length === 0) {
+    if (notes.length === 0) {
         notesSummary.textContent = "No notes yet. Add one above, or with \"+ Note\" on the Compare page.";
     } else {
-        notesSummary.textContent = `${sampleNotes.length} note(s) · ${importantCount} marked important`;
+        notesSummary.textContent = `${notes.length} note(s) · ${importantCount} marked important`;
     }
 }
 
 if (addNoteForm && notesList && notesSummary) {
-    // Fill "Which change?" with every new, removed, or edited risk.
-    // Unchanged paragraphs are skipped since there is nothing to note.
-    riskChanges.forEach(function (change) {
-        if (change.status !== "unchanged") {
-            const option = document.createElement("option");
-            option.setAttribute("value", change.id);
-            option.textContent = `${change.ticker}: ${change.title} (${getStatusLabel(change.status)})`;
-            noteChangeSelect.appendChild(option);
-        }
-    });
+    // Notes about a specific change are written on the Compare page.
+    // This form adds a general note.
+    if (noteChangeSelect) {
+        const option = document.createElement("option");
+        option.setAttribute("value", "general");
+        option.textContent = "General note (not tied to a change)";
+        noteChangeSelect.appendChild(option);
+    }
 
     showNotes();
 
@@ -1471,13 +1222,18 @@ if (addNoteForm && notesList && notesSummary) {
             return;
         }
 
-        sampleNotes.push({
+        notes.push({
             id: nextNoteId,
-            changeId: noteChangeSelect.value,
+            changeKey: null,
+            ticker: "",
+            title: "",
+            status: "",
+            compareUrl: "",
             text: noteText,
             important: noteFlagSelect.value === "important"
         });
         nextNoteId += 1;
+        saveNotes();
 
         noteError.textContent = "";
         addNoteForm.reset();
