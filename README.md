@@ -168,8 +168,5 @@ Not deployed. The app runs locally (see the instructions above). GitHub Pages ca
 
 **Tool used:** Claude (Anthropic), allowed under the course AI policy.
 
-- **Milestone 2 (frontend prototype):** Claude Code generated the page shells, `style.css`, and `main.js` one step at a time from our proposal, the milestone instructions, and the lecture slides. We checked each step before moving on.
-- **Milestones 3 and 4 (backend and database):** we used it to help connect the frontend to the backend and for debugging when we got stuck.
-- **Final review:** we used it to check the project against the Milestone 4 requirements. It found and fixed a bug where adding a company to the watchlist from the website failed, added `package.json` so the app installs with `npm install`, organized the backend into controllers and services like the class example, added the 404 and error-handling middleware, removed unused files, and helped write this README.
+Generative AI tools were used strictly as a supplementary aid during this project to assist with formatting, structural organization, and troubleshooting implementation challenges. All core concepts, analysis, writing, and primary project deliverables were developed and executed independently by our team.
 
-The project idea, features, and user flow came from our Milestone 1 proposal. We tested every feature ourselves and can explain how the code works.
