@@ -5,6 +5,8 @@
 CSI 345 Web Software Development · Muhlenberg College · Fall 2026
 Team Full-Stack Project · Milestone 4: Final Application
 
+**Repository:** https://github.com/ericarmijos/RiskWatch
+
 ## Team Members
 
 - Eric Armijos
@@ -94,19 +96,20 @@ The app must be opened through `http://localhost:3000` while the server is runni
 | GET | `/api/sec/search?q=apple` | Search SEC companies by name or ticker (up to 20 results) |
 | GET | `/api/sec/filings?ticker=AAPL` | A company's annual reports (10-Ks) |
 | GET | `/api/sec/compare?ticker=AAPL&newer=2025&older=2024` | Compare the Risk Factors of two reports |
-| GET | `/watchlist` | All saved companies |
-| POST | `/watchlist` | Add a company (`title`, `ticker`, `added_at`) |
-| DELETE | `/watchlist/:ticker` | Remove a company |
-| GET | `/notes` | All notes |
-| POST | `/notes` | Create a note (`text`) |
-| PUT | `/notes/:id` | Update a note |
-| DELETE | `/notes/:id` | Delete a note |
+| GET | `/api/watchlist` | All saved companies |
+| POST | `/api/watchlist` | Add a company (`title`, `ticker`, `added_at`) |
+| DELETE | `/api/watchlist/:ticker` | Remove a company |
+| GET | `/api/notes` | All notes |
+| GET | `/api/notes/:id` | One note |
+| POST | `/api/notes` | Create a note (`text`) |
+| PUT | `/api/notes/:id` | Update a note (`text`) |
+| DELETE | `/api/notes/:id` | Delete a note |
 
 **Error handling:**
 
 | Status | When |
 |---|---|
-| 400 | Missing or invalid input: empty note, missing watchlist fields, missing ticker, bad years, invalid JSON |
+| 400 | Missing or invalid input: empty note, invalid note id, missing watchlist fields, missing ticker, bad years, invalid JSON |
 | 404 | Company, report, note, watchlist entry, or route not found |
 | 409 | Company is already on the watchlist |
 | 422 | The Risk Factors section could not be found in a report |
@@ -116,14 +119,21 @@ The pages show a readable message for each of these instead of failing silently.
 
 ## Project Structure
 
+The backend follows the routes → controllers → models pattern from class:
+
 ```
-app.js                      Starts Express, middleware, routes, 404 and error handlers
-config/dbConnect.js         Opens the SQLite databases and creates the tables
-model/watchlistModel.js     Watchlist database queries
-model/notesModel.js         Notes database queries
-routes/watchlistRoutes.js   /watchlist routes
-routes/notesRoutes.js       /notes routes (full CRUD)
-routes/secRoutes.js         /api/sec routes: search, filings, and the risk comparison
+app.js                              Starts Express, middleware, routes, 404 and error handlers
+config/dbConnect.js                 Opens the SQLite databases and creates the tables
+routes/watchlistRoutes.js           /api/watchlist routes
+routes/notesRoutes.js               /api/notes routes (full CRUD)
+routes/secRoutes.js                 /api/sec routes
+controllers/watchlistController.js  Validates watchlist requests and sends responses
+controllers/notesController.js      Validates note requests and sends responses
+controllers/secController.js        Search, filings, and compare requests
+models/watchlistModel.js            Watchlist database queries
+models/notesModel.js                Notes database queries
+services/secService.js              Gets company lists, 10-Ks, and report text from the SEC
+services/riskCompare.js             Finds the Risk Factors section and labels each change
 index.html                  Home page: search and watchlist cards
 search.html                 Search results
 company.html                One company's reports, watchlist button, compare form
@@ -160,6 +170,6 @@ Not deployed. The app runs locally (see the instructions above). GitHub Pages ca
 
 - **Milestone 2 (frontend prototype):** Claude Code generated the page shells, `style.css`, and `main.js` one step at a time from our proposal, the milestone instructions, and the lecture slides. We checked each step before moving on.
 - **Milestones 3 and 4 (backend and database):** we used it to help connect the frontend to the backend and for debugging when we got stuck.
-- **Final review:** we used it to check the project against the Milestone 4 requirements. It found and fixed a bug where adding a company to the watchlist from the website failed, added `package.json` so the app installs with `npm install`, added the 404 and error-handling middleware, removed unused files, and helped write this README.
+- **Final review:** we used it to check the project against the Milestone 4 requirements. It found and fixed a bug where adding a company to the watchlist from the website failed, added `package.json` so the app installs with `npm install`, organized the backend into controllers and services like the class example, added the 404 and error-handling middleware, removed unused files, and helped write this README.
 
 The project idea, features, and user flow came from our Milestone 1 proposal. We tested every feature ourselves and can explain how the code works.
