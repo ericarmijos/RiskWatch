@@ -1,2 +1,4 @@
 .DS_Store
 course-reference/
+node_modules/
+config/*.db

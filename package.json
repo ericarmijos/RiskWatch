@@ -1,0 +1,16 @@
+{
+  "name": "riskwatch",
+  "version": "1.0.0",
+  "description": "See what changed in a company's risk factors from one annual report to the next",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}
