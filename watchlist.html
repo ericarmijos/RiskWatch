@@ -8,7 +8,6 @@
     <title>RiskWatch | Watchlist &amp; Notes</title>
 
     <link rel="stylesheet" href="style.css">
-    <script src="data.js" defer></script>
     <script src="main.js" defer></script>
 </head>
 <body>
@@ -23,7 +22,6 @@
                 <span class="bar"></span>
             </button>
 
-            <!-- Watchlist and Notes both live on this page; Notes jumps to the #notes section -->
             <ul class="nav-links" id="nav-links">
                 <li><a href="index.html">Home</a></li>
                 <li><a href="search.html">Search</a></li>
@@ -44,20 +42,14 @@
             <h2>Watchlist</h2>
             <p>Add companies to your watchlist so that they are easy to find when you open the site.</p>
 
+            <p class="empty-message hidden" id="watchlist-empty">Your watchlist is empty. Search for a company and add it from its page.</p>
 
-            <p class="empty-message hidden" id="watchlist-empty">Your watchlist is empty. Add a company above or from its company page.</p>
-
-            <!-- A table fits here because every company has the same columns.
-                 main.js adds one row per ticker in the watchlist array. -->
-            <!-- The wrapper lets the table scroll sideways on a phone
-                 instead of making the whole page wider than the screen -->
             <div class="table-wrapper">
                 <table class="watchlist-table" id="watchlist-table">
                     <thead>
                         <tr>
                             <th>Company</th>
-                            <th>Latest report</th>
-                            <th>Changes since previous year</th>
+                            <th>Added</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -74,7 +66,6 @@
 
                 <div class="form-group">
                     <label for="note-change">Which change?</label>
-                    <!-- main.js adds one option per new, removed, or edited risk -->
                     <select id="note-change" name="change"></select>
                 </div>
 
@@ -83,19 +74,10 @@
                     <textarea id="note-text" name="text" rows="3" placeholder="Why does this change matter?"></textarea>
                 </div>
 
-                <div class="form-group">
-                    <label for="note-flag">Flag</label>
-                    <select id="note-flag" name="flag">
-                        <option value="normal">Normal</option>
-                        <option value="important">Important</option>
-                    </select>
-                </div>
-
                 <button type="submit" class="btn btn-primary">Save note</button>
                 <p class="error-message" id="note-error"></p>
             </form>
 
-            <!-- main.js fills in the count and one card per note -->
             <p class="card-meta" id="notes-summary"></p>
             <div id="notes-list"></div>
         </section>

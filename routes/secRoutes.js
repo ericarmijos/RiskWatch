@@ -1,7 +1,6 @@
 const express = require("express");
 const router = express.Router();
 
-// SEC requires a descriptive User-Agent with contact information.
 const SEC_HEADERS = {
     "User-Agent": "RiskWatch contact@example.com",
     "Accept-Encoding": "gzip, deflate"
@@ -9,7 +8,6 @@ const SEC_HEADERS = {
 
 const SEC_BASE = "https://data.sec.gov";
 
-// Get company information from SEC
 router.get("/search", async (req, res) => {
     try {
         const query = (req.query.q || "").trim().toLowerCase();
@@ -51,7 +49,6 @@ router.get("/search", async (req, res) => {
     }
 });
 
-// Get company annual report filings
 router.get("/filings", async (req, res) => {
     try {
         const ticker = (req.query.ticker || "").trim().toUpperCase();
@@ -142,7 +139,6 @@ router.get("/filings", async (req, res) => {
 // Compare the Risk Factors (Item 1A) of two 10-K reports
 // =========================================================================
 
-// Remembers each report's paragraphs so repeat comparisons are fast
 const riskCache = new Map();
 
 function httpError(status, message) {
@@ -151,8 +147,6 @@ function httpError(status, message) {
     return error;
 }
 
-// Finds a company's 10-K list (same logic as /filings). Returns null if the
-// ticker is not an SEC company.
 async function getTenKFilings(ticker) {
     const tickerResponse = await fetch(
         "https://www.sec.gov/files/company_tickers.json",
@@ -208,7 +202,6 @@ function decodeEntities(text) {
         .replace(/&amp;/gi, "&");
 }
 
-// Turns a filing's HTML into plain text, one block of text per line
 function htmlToText(html) {
     const withBreaks = html
         .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
@@ -223,9 +216,6 @@ function htmlToText(html) {
         .trim();
 }
 
-// Cuts out the text between the "Item 1A. Risk Factors" heading and the next
-// item. "Item 1A" also appears in the table of contents, so every candidate
-// is tried and the longest section wins.
 function extractRiskFactors(text) {
     const startPattern = /^[ \t]*item\s*1a[\s.:\-–—]*risk\s*factors/gim;
     const endPattern =
@@ -258,7 +248,6 @@ function splitParagraphs(section) {
         .filter(line => line.length >= 40);
 }
 
-// Downloads one 10-K and returns its Risk Factors as an array of paragraphs
 async function loadRiskParagraphs(url) {
     if (riskCache.has(url)) {
         return riskCache.get(url);
@@ -293,7 +282,6 @@ function tokenSet(text) {
     );
 }
 
-// Dice similarity: 1 means the same words, 0 means nothing in common
 function similarity(a, b) {
     if (a.size === 0 || b.size === 0) {
         return 0;
@@ -307,9 +295,6 @@ function similarity(a, b) {
     return (2 * shared) / (a.size + b.size);
 }
 
-// Matches each newer paragraph to its closest older one:
-//   >= 0.97 unchanged, >= 0.50 edited, otherwise new.
-// Older paragraphs that nothing matched are "removed".
 function compareParagraphs(oldParagraphs, newParagraphs) {
     const oldTokens = oldParagraphs.map(tokenSet);
     const used = new Set();
@@ -353,7 +338,6 @@ function compareParagraphs(oldParagraphs, newParagraphs) {
     return changes;
 }
 
-// GET /api/sec/compare?ticker=XXXX&newer=2026&older=2025
 router.get("/compare", async (req, res) => {
     try {
         const ticker = (req.query.ticker || "").trim().toUpperCase();

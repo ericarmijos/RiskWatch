@@ -7,20 +7,15 @@
     <meta name="author" content="Eric Armijos, Cody Wallen, Charley Madlock">
     <title>RiskWatch | Home</title>
 
-    <!-- One stylesheet and two scripts, shared by all 5 pages.
-         data.js comes first so main.js can use its arrays. -->
     <link rel="stylesheet" href="style.css">
-    <script src="data.js" defer></script>
     <script src="main.js" defer></script>
 </head>
 <body>
 
     <header class="site-header">
-        <!-- Using Flexbox to space the logo and nav links apart (see .navbar in style.css) -->
         <nav class="navbar">
             <a href="index.html" class="logo"><span class="logo-mark" aria-hidden="true">R</span>RiskWatch</a>
 
-            <!-- Hamburger button only appears on small screens; main.js toggles the menu -->
             <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
                 <span class="bar"></span>
                 <span class="bar"></span>
@@ -41,9 +36,6 @@
         <h1>See what changed in a company's risks</h1>
         <p class="tagline">Search any public company by name or ticker</p>
 
-        <!-- action="search.html" sends the user to the search page with what
-             they typed in the address bar (search.html?q=acme). The browser
-             does this on its own, so no JavaScript is needed for this form. -->
         <form class="search-form" action="search.html">
             <label for="home-search">Company name or ticker</label>
             <div class="search-row">
@@ -55,16 +47,15 @@
 
     <main>
         <section class="section" id="recent">
-            <h2>Recently filed reports with the most changes</h2>
+            <h2>Your watchlist</h2>
 
-            <!-- Empty on purpose: main.js builds one card per company from data.js -->
             <div class="card-row" id="recent-cards"></div>
         </section>
     </main>
 
     <footer class="site-footer">
-        <p>&copy; <span id="year"></span> RiskWatch &middot; Eric Armijos &amp; Cody Wallen</p>
-        <p class="footer-note">Data source: SEC EDGAR (public). This prototype uses made-up sample data.</p>
+        <p>&copy; <span id="year"></span> RiskWatch &middot; Eric Armijos &amp; Cody Wallen &amp; Charley Madlock</p>
+        <p class="footer-note">Data source: SEC EDGAR (public).</p>
     </footer>
 
 </body>

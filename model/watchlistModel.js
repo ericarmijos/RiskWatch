@@ -1,25 +1,19 @@
-const {db2} = require("../config/dbConnect");
+const { db2 } = require("../config/dbConnect");
 
-function addToWatchlist(title, ticker, added_at){
-    db2.prepare(`
+function addToWatchlist(title, ticker, added_at) {
+    const result = db2.prepare(`
         INSERT INTO watchlist (title, ticker, added_at)
-        VALUES (?,?,?)
-        `).run(title, ticker, added_at);
+        VALUES (?, ?, ?)
+    `).run(title, ticker, added_at);
+    return Number(result.lastInsertRowid);
 }
 
 function deleteFromWatchlist(ticker) {
-    console.log("Database rows:",
-        db2.prepare("SELECT * FROM watchlist").all()
-    );
-    const result = db2.prepare(
-        "DELETE FROM watchlist WHERE UPPER(ticker) = UPPER(?)"
-    ).run(ticker);
-    console.log("Rows deleted:", result.changes);
-    return result.changes;
+    return db2.prepare("DELETE FROM watchlist WHERE UPPER(ticker) = UPPER(?)").run(ticker).changes;
 }
 
-function getWatchlist(){
+function getWatchlist() {
     return db2.prepare("SELECT * FROM watchlist").all();
 }
 
-module.exports = {addToWatchlist, getWatchlist, deleteFromWatchlist};
+module.exports = { addToWatchlist, getWatchlist, deleteFromWatchlist };

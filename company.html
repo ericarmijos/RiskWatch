@@ -8,7 +8,6 @@
     <title>RiskWatch | Company</title>
 
     <link rel="stylesheet" href="style.css">
-    <script src="data.js" defer></script>
     <script src="main.js" defer></script>
 </head>
 <body>
@@ -23,7 +22,6 @@
                 <span class="bar"></span>
             </button>
 
-            <!-- No link is "active" here: the company page is reached from Search, not the nav -->
             <ul class="nav-links" id="nav-links">
                 <li><a href="index.html">Home</a></li>
                 <li><a href="search.html">Search</a></li>
@@ -34,7 +32,6 @@
         </nav>
     </header>
 
-    <!-- main.js fills in the company name and details using ?ticker= from the address -->
     <section class="page-header">
         <h1 id="company-name">Company</h1>
         <p class="tagline" id="company-meta">Annual reports (10-K) by year</p>
@@ -43,17 +40,14 @@
     </section>
 
     <main>
-        <!-- Two columns: report list on the left, compare form on the right -->
         <div class="section company-layout" id="company-layout">
             <section class="report-column" id="reports">
                 <h2>Annual reports (10-K)</h2>
-                <!-- main.js adds one row per report, newest first -->
                 <ul class="report-list" id="report-list"></ul>
             </section>
 
             <section class="compare-panel" id="compare-panel">
                 <h2>Compare two years</h2>
-                <!-- The year options come from data.js, so main.js adds them -->
                 <form id="compare-form" novalidate>
                     <div class="form-group">
                         <label for="newer-year">Newer report</label>
