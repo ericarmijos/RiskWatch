@@ -58,35 +58,89 @@ function getStatusLabel(status) {
     }
 }
 
-// ----- Notes storage -----
-// Notes are kept in the browser (localStorage) so a note written on the
-// Compare page is still there on the Notes page.
-const NOTES_KEY = "riskwatch-notes";
+// ----- Notes API helpers (talk to the Express backend + SQLite) -----
 
-function loadNotes() {
+// The notes shown on the page. They are loaded from the database once.
+let notes = [];
+
+// GET /notes. Returns an array of notes, or an empty array if the server
+// is down or returns an error.
+async function loadNotes() {
     try {
-        const saved = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]");
-        return Array.isArray(saved) ? saved : [];
+        const response = await fetch(`${API}/notes`);
+        if (!response.ok) {
+            return [];
+        }
+        return await response.json();
     } catch (error) {
-        console.error("Could not read saved notes:", error);
+        console.error("Notes load error:", error);
         return [];
     }
 }
 
-function saveNotes() {
+// Pages wait for this before drawing notes
+const notesLoaded = loadNotes().then(function (rows) {
+    notes = rows;
+});
+
+// POST /notes. Only the note text is saved.
+function saveNote(text) {
+    return fetch(`${API}/notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text })
+    });
+}
+
+// The database only stores the note's text, so when a note is about a
+// specific change, that change is written at the start of the text:
+// "[AAPL: Tariffs risk (Edited)] Why it matters"
+function addChangeLabel(ticker, title, status, text) {
+    return `[${ticker}: ${title} (${getStatusLabel(status)})] ${text}`;
+}
+
+// ----- Changes the Notes page can pick from -----
+// Each time a comparison is shown, its changes are remembered in the browser
+// so the "Which change?" dropdown on the Notes page can list them.
+const CHANGES_KEY = "riskwatch-recent-changes";
+
+function loadRememberedChanges() {
     try {
-        localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+        const saved = JSON.parse(localStorage.getItem(CHANGES_KEY) || "[]");
+        return Array.isArray(saved) ? saved : [];
     } catch (error) {
-        console.error("Could not save notes:", error);
+        console.error("Could not read remembered changes:", error);
+        return [];
     }
 }
 
-let notes = loadNotes();
+function rememberChanges(comparison) {
+    try {
+        const others = loadRememberedChanges().filter(function (item) {
+            return item.compareUrl !== comparison.compareUrl;
+        });
+        // Keep the five most recent comparisons
+        localStorage.setItem(CHANGES_KEY, JSON.stringify([comparison].concat(others).slice(0, 5)));
+    } catch (error) {
+        console.error("Could not remember changes:", error);
+    }
+}
 
-// New notes get the next id after the highest saved one
-let nextNoteId = notes.reduce(function (highest, note) {
-    return Math.max(highest, Number(note.id) || 0);
-}, 0) + 1;
+// PUT /notes/:id
+function updateNote(id, text) {
+    return fetch(`${API}/notes/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text })
+    });
+}
+
+// DELETE /notes/:id
+function deleteNote(id) {
+    return fetch(`${API}/notes/${encodeURIComponent(id)}`, {
+        method: "DELETE"
+    });
+}
 
 // ----- Watchlist API helpers (talk to the Express backend + SQLite) -----
 
@@ -123,6 +177,125 @@ function removeFromWatchlist(ticker) {
     return fetch(`${API}/watchlist/${encodeURIComponent(ticker)}`, {
         method: "DELETE"
     });
+}
+
+// =========================================================================
+// Home page (index.html)
+// =========================================================================
+
+// ----- Watchlist cards -----
+// One card per company on the watchlist, filled in from the database
+const recentCards = document.getElementById("recent-cards");
+
+// Fills a card's detail line and adds a "Compare latest" button once the
+// company's reports are known. If the lookup fails, the card keeps a simple line.
+async function fillWatchlistCard(saved, name, detailsElement, actionsElement) {
+    try {
+        const response = await fetch(`${API}/api/sec/filings?ticker=${encodeURIComponent(saved.ticker)}`);
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Filings lookup failed");
+        }
+
+        const filings = data.filings || [];
+        const reportWord = filings.length === 1 ? "annual report" : "annual reports";
+
+        detailsElement.textContent = filings.length === 0
+            ? "No annual reports found"
+            : `${filings.length} ${reportWord} · Latest: ${filings[0].year}`;
+
+        // Two or more reports: link straight to the comparison of the newest two
+        if (filings.length >= 2) {
+            const compareLink = document.createElement("a");
+            compareLink.textContent = "Compare latest two";
+            compareLink.setAttribute(
+                "href",
+                `compare.html?ticker=${encodeURIComponent(saved.ticker)}` +
+                `&name=${encodeURIComponent(name)}` +
+                `&newer=${encodeURIComponent(filings[0].year)}` +
+                `&older=${encodeURIComponent(filings[1].year)}`
+            );
+            compareLink.classList.add("btn");
+            compareLink.classList.add("btn-primary");
+            actionsElement.appendChild(compareLink);
+        }
+    } catch (error) {
+        console.error("Watchlist card error:", error);
+        detailsElement.textContent = "SEC filer";
+    }
+}
+
+// Builds one company card: name, report details, and buttons.
+// lookUp: false skips the report lookup (used past the first 8 cards, to
+// stay within SEC rate limits)
+function createWatchlistCard(saved, lookUp) {
+    const name = getSavedName(saved);
+    const companyHref =
+        `company.html?ticker=${encodeURIComponent(saved.ticker)}` +
+        `&name=${encodeURIComponent(name)}`;
+
+    const card = document.createElement("article");
+    card.classList.add("company-card");
+
+    const heading = document.createElement("h3");
+    const nameLink = document.createElement("a");
+    nameLink.textContent = `${name} (${saved.ticker})`;
+    nameLink.setAttribute("href", companyHref);
+    heading.appendChild(nameLink);
+    card.appendChild(heading);
+
+    const details = document.createElement("p");
+    details.classList.add("card-meta");
+    details.textContent = lookUp ? "Loading reports..." : "SEC filer";
+    card.appendChild(details);
+
+    const actions = document.createElement("div");
+    actions.classList.add("table-actions");
+
+    const viewLink = document.createElement("a");
+    viewLink.textContent = "View reports";
+    viewLink.setAttribute("href", companyHref);
+    viewLink.classList.add("btn");
+    viewLink.classList.add("btn-secondary");
+    actions.appendChild(viewLink);
+
+    card.appendChild(actions);
+
+    if (lookUp) {
+        fillWatchlistCard(saved, name, details, actions);
+    }
+
+    return card;
+}
+
+async function showHomeWatchlist() {
+    const rows = await loadWatchlist();
+
+    recentCards.textContent = "";
+
+    if (rows.length === 0) {
+        const message = document.createElement("p");
+        message.textContent = "Your watchlist is empty. Search for a company and click \"+ Add to Watchlist\" on its page. ";
+
+        const searchLink = document.createElement("a");
+        searchLink.textContent = "Go to Search";
+        searchLink.setAttribute("href", "search.html");
+        searchLink.classList.add("btn");
+        searchLink.classList.add("btn-secondary");
+
+        recentCards.appendChild(message);
+        recentCards.appendChild(searchLink);
+        return;
+    }
+
+    rows.forEach(function (saved, index) {
+        recentCards.appendChild(createWatchlistCard(saved, index < 8));
+    });
+}
+
+if (recentCards) {
+    showHomeWatchlist();
 }
 
 // =========================================================================
@@ -532,28 +705,6 @@ if (companyName && reportList && watchlistButton && compareForm) {
 }
 
 // =========================================================================
-// Notes helpers (used by the compare page and the notes page)
-// =========================================================================
-
-// Makes the Normal / Important dropdown used by every note form
-function createFlagSelect(id) {
-    const select = document.createElement("select");
-    select.setAttribute("id", id);
-
-    const normalOption = document.createElement("option");
-    normalOption.setAttribute("value", "normal");
-    normalOption.textContent = "Normal";
-    select.appendChild(normalOption);
-
-    const importantOption = document.createElement("option");
-    importantOption.setAttribute("value", "important");
-    importantOption.textContent = "Important";
-    select.appendChild(importantOption);
-
-    return select;
-}
-
-// =========================================================================
 // Compare page (compare.html)
 // =========================================================================
 
@@ -561,10 +712,6 @@ function createFlagSelect(id) {
 function createNoteItem(note) {
     const item = document.createElement("div");
     item.classList.add("note-item");
-
-    if (note.important) {
-        item.appendChild(createBadge("Important", "badge-important"));
-    }
 
     const text = document.createElement("p");
     text.textContent = note.text;
@@ -596,8 +743,8 @@ function createChangeSide(label, text) {
     return side;
 }
 
-// Builds the hidden "+ Note" form for one change. When saved, the note is
-// stored in the browser and shown under the change.
+// Builds the hidden "+ Note" form for one change. When saved, only the note
+// text goes to the database, and the note is shown under the change.
 function createNoteForm(change, notesBox, noteButton) {
     const form = document.createElement("form");
     form.classList.add("note-form");
@@ -618,16 +765,6 @@ function createNoteForm(change, notesBox, noteButton) {
     textGroup.appendChild(textArea);
     form.appendChild(textGroup);
 
-    const flagGroup = document.createElement("div");
-    flagGroup.classList.add("form-group");
-    const flagLabel = document.createElement("label");
-    flagLabel.setAttribute("for", `note-flag-${change.noteKey}`);
-    flagLabel.textContent = "Flag";
-    const flagSelect = createFlagSelect(`note-flag-${change.noteKey}`);
-    flagGroup.appendChild(flagLabel);
-    flagGroup.appendChild(flagSelect);
-    form.appendChild(flagGroup);
-
     const saveButton = document.createElement("button");
     saveButton.setAttribute("type", "submit");
     saveButton.classList.add("btn");
@@ -639,7 +776,7 @@ function createNoteForm(change, notesBox, noteButton) {
     errorText.classList.add("error-message");
     form.appendChild(errorText);
 
-    form.addEventListener("submit", function (event) {
+    form.addEventListener("submit", async function (event) {
         event.preventDefault();
 
         const noteText = textArea.value.trim();
@@ -649,22 +786,26 @@ function createNoteForm(change, notesBox, noteButton) {
             return;
         }
 
-        // The note keeps what it needs to show up on the Notes page later
-        const note = {
-            id: nextNoteId,
-            changeKey: change.noteKey,
-            ticker: change.ticker,
-            title: change.title,
-            status: change.status,
-            compareUrl: change.compareUrl,
-            text: noteText,
-            important: flagSelect.value === "important"
-        };
-        nextNoteId += 1;
-        notes.push(note);
-        saveNotes();
+        let note;
 
-        notesBox.appendChild(createNoteItem(note));
+        try {
+            const response = await saveNote(
+                addChangeLabel(change.ticker, change.title, change.status, noteText)
+            );
+
+            if (!response.ok) {
+                throw new Error(`status ${response.status}`);
+            }
+
+            note = await response.json();
+        } catch (error) {
+            console.error("Save note error:", error);
+            errorText.textContent = `Could not save the note (${error.message}).`;
+            return;
+        }
+
+        notes.push(note);
+        notesBox.appendChild(createNoteItem({ text: noteText }));
 
         // Clear and close the form so it is ready for the next note
         errorText.textContent = "";
@@ -711,14 +852,9 @@ function createChangeRow(change, olderLabel, newerLabel) {
     sides.appendChild(createChangeSide(newerLabel, change.newText));
     row.appendChild(sides);
 
-    // Show notes already saved for this change
+    // Notes written on this page show up here (all saved notes are on the Notes page)
     const notesBox = document.createElement("div");
     notesBox.classList.add("change-notes");
-    notes.forEach(function (note) {
-        if (note.changeKey === change.noteKey) {
-            notesBox.appendChild(createNoteItem(note));
-        }
-    });
     row.appendChild(notesBox);
 
     const noteForm = createNoteForm(change, notesBox, noteButton);
@@ -743,6 +879,7 @@ function createChangeRow(change, olderLabel, newerLabel) {
 const changeList = document.getElementById("change-list");
 const compareTitle = document.getElementById("compare-title");
 const companyPicker = document.getElementById("company-picker");
+const companySelect = document.getElementById("company-select");
 
 // Shows only rows whose status matches the clicked filter ("all" shows every row)
 function applyFilter(status) {
@@ -788,16 +925,115 @@ function setupFilterButtons() {
     });
 }
 
+// Fills the "Company" dropdown with the companies on the watchlist.
+// Choosing one and clicking "Show changes" compares its two newest reports.
+// currentTicker / currentName: the company being shown now (or null), so it
+// stays selected even if it is not on the watchlist.
+async function setupCompanyPicker(currentTicker, currentName) {
+    if (!companyPicker || !companySelect) {
+        return;
+    }
+
+    const submitButton = companyPicker.querySelector("button[type='submit']");
+    const saved = await loadWatchlist();
+
+    companySelect.textContent = "";
+
+    // A blank option first, so the dropdown starts as an empty white box
+    const blankOption = document.createElement("option");
+    blankOption.setAttribute("value", "");
+    blankOption.textContent = "";
+    companySelect.appendChild(blankOption);
+
+    saved.forEach(function (row) {
+        const option = document.createElement("option");
+        option.setAttribute("value", row.ticker);
+        option.setAttribute("data-name", getSavedName(row));
+        option.textContent = `${getSavedName(row)} (${row.ticker})`;
+        companySelect.appendChild(option);
+    });
+
+    // Keep the company being compared selected (even if it is not saved)
+    if (currentTicker) {
+        if (!saved.some(function (row) { return row.ticker === currentTicker; })) {
+            const option = document.createElement("option");
+            option.setAttribute("value", currentTicker);
+            option.setAttribute("data-name", currentName || currentTicker);
+            option.textContent = `${currentName || currentTicker} (${currentTicker})`;
+            companySelect.appendChild(option);
+        }
+        companySelect.value = currentTicker;
+    }
+
+    // Only the blank option means nothing to choose from
+    if (companySelect.options.length === 1) {
+        blankOption.textContent = "No companies on your watchlist yet";
+        companySelect.setAttribute("disabled", "");
+        if (submitButton) submitButton.setAttribute("disabled", "");
+        return;
+    }
+
+    companySelect.removeAttribute("disabled");
+    if (submitButton) submitButton.removeAttribute("disabled");
+
+    const message = document.createElement("p");
+    message.classList.add("error-message");
+    companyPicker.appendChild(message);
+
+    companyPicker.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const chosen = companySelect.options[companySelect.selectedIndex];
+        const ticker = chosen.value;
+        const name = chosen.getAttribute("data-name") || ticker;
+
+        if (ticker === "") {
+            message.textContent = "Please choose a company first.";
+            return;
+        }
+
+        message.textContent = "Looking up reports...";
+        if (submitButton) submitButton.setAttribute("disabled", "");
+
+        try {
+            const response = await fetch(`${API}/api/sec/filings?ticker=${encodeURIComponent(ticker)}`);
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Filings lookup failed");
+            }
+
+            const years = (data.filings || []).map(function (filing) {
+                return filing.year;
+            });
+
+            if (years.length < 2) {
+                message.textContent = `${name} needs at least two annual reports to compare.`;
+            } else {
+                window.location.href =
+                    `compare.html?ticker=${encodeURIComponent(ticker)}` +
+                    `&name=${encodeURIComponent(name)}` +
+                    `&newer=${encodeURIComponent(years[0])}` +
+                    `&older=${encodeURIComponent(years[1])}`;
+                return;
+            }
+        } catch (error) {
+            console.error("Company picker error:", error);
+            message.textContent = error.message || "Could not look up that company.";
+        }
+
+        if (submitButton) submitButton.removeAttribute("disabled");
+    });
+}
+
 // Asks the backend to download both 10-Ks and compare their Risk Factors,
 // then shows one row per change.
 async function showSECComparePage(ticker, name, newer, older) {
     compareTitle.textContent = `${name} (${ticker}): ${newer} vs ${older} report`;
     document.title = `RiskWatch | Compare ${ticker}`;
 
-    // The company dropdown is not used (companies come from Search)
-    if (companyPicker) {
-        companyPicker.classList.add("hidden");
-    }
+    // Company dropdown = the watchlist
+    setupCompanyPicker(ticker, name);
 
     const status = document.createElement("p");
     status.textContent = "Downloading and comparing the reports. This can take a few seconds...";
@@ -828,13 +1064,28 @@ async function showSECComparePage(ticker, name, newer, older) {
         data.changes.forEach(function (change) {
             counts[change.status] += 1;
 
-            // Notes are tied to this company, this pair of years, and this change
+            // A unique key for this change (used for element ids and the Notes dropdown)
             change.noteKey = `${ticker}-${older}-${newer}-${change.id}`;
-            change.compareUrl = compareUrl;
 
             changeList.appendChild(
                 createChangeRow(change, `${older} report (older)`, `${newer} report (newer)`)
             );
+        });
+
+        // Let the Notes page offer these changes in its "Which change?" dropdown
+        rememberChanges({
+            ticker: ticker,
+            name: name,
+            newer: newer,
+            older: older,
+            compareUrl: compareUrl,
+            changes: data.changes
+                .filter(function (change) {
+                    return change.status !== "unchanged";
+                })
+                .map(function (change) {
+                    return { noteKey: change.noteKey, title: change.title, status: change.status };
+                })
         });
 
         document.getElementById("count-new").textContent = counts.new;
@@ -858,12 +1109,10 @@ async function showSECComparePage(ticker, name, newer, older) {
 // Shown when the Compare page is opened without a company and two years
 // (for example from the nav link)
 function showCompareEmpty() {
-    if (companyPicker) {
-        companyPicker.classList.add("hidden");
-    }
+    setupCompanyPicker(null, null);
 
     const message = document.createElement("p");
-    message.textContent = "Open a company from Search, pick two report years, and click Compare. ";
+    message.textContent = "Pick a company from your watchlist above, or open one from Search and choose two report years. ";
 
     const searchLink = document.createElement("a");
     searchLink.textContent = "Go to Search";
@@ -1043,19 +1292,6 @@ function createNoteEditForm(note) {
     textGroup.appendChild(textArea);
     form.appendChild(textGroup);
 
-    const flagGroup = document.createElement("div");
-    flagGroup.classList.add("form-group");
-    const flagLabel = document.createElement("label");
-    flagLabel.setAttribute("for", `edit-flag-${note.id}`);
-    flagLabel.textContent = "Flag";
-    const flagSelect = createFlagSelect(`edit-flag-${note.id}`);
-    if (note.important) {
-        flagSelect.value = "important";
-    }
-    flagGroup.appendChild(flagLabel);
-    flagGroup.appendChild(flagSelect);
-    form.appendChild(flagGroup);
-
     const actions = document.createElement("div");
     actions.classList.add("note-actions");
 
@@ -1079,8 +1315,8 @@ function createNoteEditForm(note) {
     errorText.classList.add("error-message");
     form.appendChild(errorText);
 
-    // Save: update the note object itself, then leave edit mode
-    form.addEventListener("submit", function (event) {
+    // Save: update the note in the database, then leave edit mode
+    form.addEventListener("submit", async function (event) {
         event.preventDefault();
 
         const newText = textArea.value.trim();
@@ -1089,9 +1325,19 @@ function createNoteEditForm(note) {
             return;
         }
 
+        try {
+            const response = await updateNote(note.id, newText);
+
+            if (!response.ok) {
+                throw new Error(`status ${response.status}`);
+            }
+        } catch (error) {
+            console.error("Update note error:", error);
+            errorText.textContent = `Could not save the change (${error.message}).`;
+            return;
+        }
+
         note.text = newText;
-        note.important = flagSelect.value === "important";
-        saveNotes();
         editingNoteId = null;
         showNotes();
     });
@@ -1105,7 +1351,7 @@ function createNoteEditForm(note) {
     return form;
 }
 
-// Builds one note card: which change it is about, the note, and buttons.
+// Builds one note card: the note and its buttons.
 // If this note is being edited, the edit form shows instead of the text.
 function createNoteCard(note) {
     const card = document.createElement("article");
@@ -1114,19 +1360,9 @@ function createNoteCard(note) {
     const header = document.createElement("div");
     header.classList.add("note-card-header");
 
-    if (note.status) {
-        header.appendChild(createBadge(getStatusLabel(note.status), `badge-${note.status}`));
-    }
-
     const title = document.createElement("h3");
-    title.textContent = note.title
-        ? `${note.ticker}: ${note.title}`
-        : "General note";
+    title.textContent = "Note";
     header.appendChild(title);
-
-    if (note.important) {
-        header.appendChild(createBadge("Important", "badge-important"));
-    }
     card.appendChild(header);
 
     if (note.id === editingNoteId) {
@@ -1140,15 +1376,6 @@ function createNoteCard(note) {
 
     const actions = document.createElement("div");
     actions.classList.add("note-actions");
-
-    if (note.compareUrl) {
-        const viewLink = document.createElement("a");
-        viewLink.textContent = "View change";
-        viewLink.setAttribute("href", note.compareUrl);
-        viewLink.classList.add("btn");
-        viewLink.classList.add("btn-secondary");
-        actions.appendChild(viewLink);
-    }
 
     const editButton = document.createElement("button");
     editButton.setAttribute("type", "button");
@@ -1171,11 +1398,24 @@ function createNoteCard(note) {
         showNotes();
     });
 
-    // indexOf finds this exact note object in the array so splice can remove it
-    deleteButton.addEventListener("click", function () {
+    deleteButton.addEventListener("click", async function () {
+        deleteButton.disabled = true;
+
+        try {
+            const response = await deleteNote(note.id);
+
+            // 404 means it is already gone, so remove it from the page too
+            if (!response.ok && response.status !== 404) {
+                throw new Error(`status ${response.status}`);
+            }
+        } catch (error) {
+            console.error("Delete note error:", error);
+            deleteButton.disabled = false;
+            return;
+        }
+
         const position = notes.indexOf(note);
         notes.splice(position, 1);
-        saveNotes();
         showNotes();
     });
 
@@ -1185,35 +1425,67 @@ function createNoteCard(note) {
 // Redraws every note card from the notes array, plus the count line.
 function showNotes() {
     notesList.textContent = "";
-    let importantCount = 0;
 
     notes.forEach(function (note) {
         notesList.appendChild(createNoteCard(note));
-        if (note.important) {
-            importantCount += 1;
-        }
     });
 
     if (notes.length === 0) {
         notesSummary.textContent = "No notes yet. Add one above, or with \"+ Note\" on the Compare page.";
     } else {
-        notesSummary.textContent = `${notes.length} note(s) · ${importantCount} marked important`;
+        notesSummary.textContent = `${notes.length} note(s)`;
     }
 }
 
 if (addNoteForm && notesList && notesSummary) {
-    // Notes about a specific change are written on the Compare page.
-    // This form adds a general note.
-    if (noteChangeSelect) {
-        const option = document.createElement("option");
-        option.setAttribute("value", "general");
-        option.textContent = "General note (not tied to a change)";
-        noteChangeSelect.appendChild(option);
+    // The Flag field is not used, so it is hidden
+    const flagGroup = noteFlagSelect ? noteFlagSelect.closest(".form-group") : null;
+    if (flagGroup) {
+        flagGroup.classList.add("hidden");
     }
 
-    showNotes();
+    // "Which change?" lists the changes from comparisons opened in this browser
+    const changeLookup = {};
 
-    addNoteForm.addEventListener("submit", function (event) {
+    if (noteChangeSelect) {
+        const remembered = loadRememberedChanges();
+        noteChangeSelect.textContent = "";
+
+        const generalOption = document.createElement("option");
+        generalOption.setAttribute("value", "general");
+        generalOption.textContent = "General note (not tied to a change)";
+        noteChangeSelect.appendChild(generalOption);
+
+        remembered.forEach(function (comparison) {
+            const group = document.createElement("optgroup");
+            group.setAttribute(
+                "label",
+                `${comparison.name} (${comparison.ticker}): ${comparison.newer} vs ${comparison.older}`
+            );
+
+            comparison.changes.forEach(function (change) {
+                changeLookup[change.noteKey] = {
+                    changeKey: change.noteKey,
+                    ticker: comparison.ticker,
+                    title: change.title,
+                    status: change.status,
+                    compareUrl: comparison.compareUrl
+                };
+
+                const option = document.createElement("option");
+                option.setAttribute("value", change.noteKey);
+                option.textContent =
+                    `${comparison.ticker}: ${change.title} (${getStatusLabel(change.status)})`;
+                group.appendChild(option);
+            });
+
+            noteChangeSelect.appendChild(group);
+        });
+    }
+
+    notesLoaded.then(showNotes);
+
+    addNoteForm.addEventListener("submit", async function (event) {
         event.preventDefault();
 
         const noteText = noteTextInput.value.trim();
@@ -1222,18 +1494,25 @@ if (addNoteForm && notesList && notesSummary) {
             return;
         }
 
-        notes.push({
-            id: nextNoteId,
-            changeKey: null,
-            ticker: "",
-            title: "",
-            status: "",
-            compareUrl: "",
-            text: noteText,
-            important: noteFlagSelect.value === "important"
-        });
-        nextNoteId += 1;
-        saveNotes();
+        // If a change was picked, it is written at the start of the note
+        const picked = noteChangeSelect ? changeLookup[noteChangeSelect.value] : null;
+        const finalText = picked
+            ? addChangeLabel(picked.ticker, picked.title, picked.status, noteText)
+            : noteText;
+
+        try {
+            const response = await saveNote(finalText);
+
+            if (!response.ok) {
+                throw new Error(`status ${response.status}`);
+            }
+
+            notes.push(await response.json());
+        } catch (error) {
+            console.error("Save note error:", error);
+            noteError.textContent = `Could not save the note (${error.message}).`;
+            return;
+        }
 
         noteError.textContent = "";
         addNoteForm.reset();
