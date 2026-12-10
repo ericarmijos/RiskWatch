@@ -11,13 +11,13 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(__dirname));
 
 const watchlistRoutes = require("./routes/watchlistRoutes");
-app.use("/watchlist", watchlistRoutes);
+app.use("/api/watchlist", watchlistRoutes);
 
 const secRoutes = require("./routes/secRoutes");
 app.use("/api/sec", secRoutes);
 
 const notesRoutes = require("./routes/notesRoutes");
-app.use("/notes", notesRoutes);
+app.use("/api/notes", notesRoutes);
 
 app.get("/", (req, res) => {
     res.sendFile(__dirname + "/index.html");

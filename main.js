@@ -46,7 +46,7 @@ let notes = [];
 
 async function loadNotes() {
     try {
-        const response = await fetch(`${API}/notes`);
+        const response = await fetch(`${API}/api/notes`);
         if (!response.ok) {
             return [];
         }
@@ -62,7 +62,7 @@ const notesLoaded = loadNotes().then(function (rows) {
 });
 
 function saveNote(text) {
-    return fetch(`${API}/notes`, {
+    return fetch(`${API}/api/notes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: text })
@@ -97,7 +97,7 @@ function rememberChanges(comparison) {
 }
 
 function updateNote(id, text) {
-    return fetch(`${API}/notes/${encodeURIComponent(id)}`, {
+    return fetch(`${API}/api/notes/${encodeURIComponent(id)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: text })
@@ -105,14 +105,14 @@ function updateNote(id, text) {
 }
 
 function deleteNote(id) {
-    return fetch(`${API}/notes/${encodeURIComponent(id)}`, {
+    return fetch(`${API}/api/notes/${encodeURIComponent(id)}`, {
         method: "DELETE"
     });
 }
 
 async function loadWatchlist() {
     try {
-        const response = await fetch(`${API}/watchlist`);
+        const response = await fetch(`${API}/api/watchlist`);
         if (!response.ok) {
             return [];
         }
@@ -124,7 +124,7 @@ async function loadWatchlist() {
 }
 
 function saveToWatchlist(ticker, name) {
-    return fetch(`${API}/watchlist`, {
+    return fetch(`${API}/api/watchlist`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -136,7 +136,7 @@ function saveToWatchlist(ticker, name) {
 }
 
 function removeFromWatchlist(ticker) {
-    return fetch(`${API}/watchlist/${encodeURIComponent(ticker)}`, {
+    return fetch(`${API}/api/watchlist/${encodeURIComponent(ticker)}`, {
         method: "DELETE"
     });
 }
