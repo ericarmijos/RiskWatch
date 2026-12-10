@@ -19,7 +19,7 @@ function deleteFromWatchlist(ticker) {
 }
 
 function getWatchlist(){
-    return db2.prepare("SELECT * FROM watchlist").all(); // return(res): JSON
+    return db2.prepare("SELECT * FROM watchlist").all();
 }
 
 module.exports = {addToWatchlist, getWatchlist, deleteFromWatchlist};
