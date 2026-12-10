@@ -8,6 +8,8 @@ const SEC_HEADERS = {
 const SEC_BASE = "https://data.sec.gov";
 
 const riskCache = new Map();
+const filingsCache = new Map();
+let companiesCache = null;
 
 function httpError(status, message) {
     const error = new Error(message);
@@ -16,6 +18,10 @@ function httpError(status, message) {
 }
 
 async function getCompanies() {
+    if (companiesCache) {
+        return companiesCache;
+    }
+
     const response = await fetch("https://www.sec.gov/files/company_tickers.json", {
         headers: SEC_HEADERS
     });
@@ -24,7 +30,8 @@ async function getCompanies() {
         throw new Error("Unable to retrieve SEC company list");
     }
 
-    return Object.values(await response.json());
+    companiesCache = Object.values(await response.json());
+    return companiesCache;
 }
 
 async function searchCompanies(query) {
@@ -44,6 +51,10 @@ async function searchCompanies(query) {
 }
 
 async function getTenKFilings(ticker) {
+    if (filingsCache.has(ticker)) {
+        return filingsCache.get(ticker);
+    }
+
     const companies = await getCompanies();
     const company = companies.find(item => item.ticker.toUpperCase() === ticker);
 
@@ -79,7 +90,9 @@ async function getTenKFilings(ticker) {
                 `${Number(cik)}/${filing.accession.replace(/-/g, "")}/${filing.document}`
         }));
 
-    return { company: company.title, ticker, cik, filings };
+    const result = { company: company.title, ticker, cik, filings };
+    filingsCache.set(ticker, result);
+    return result;
 }
 
 async function loadRiskParagraphs(url) {
