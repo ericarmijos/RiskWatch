@@ -14,7 +14,7 @@ app.use("/watchlist", watchlistRoutes);
 const secRoutes = require("./routes/secRoutes");
 app.use("/api/sec", secRoutes);
 
-const companyRoutes = require("./routes/companyRoutes");
-app.use("/api/companies", companyRoutes);
+const notesRoutes = require("./routes/notesRoutes");
+app.use("/notes", notesRoutes);
 
 app.listen(3000, ()=>console.log("Server running at port 3000"));
