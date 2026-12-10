@@ -66,7 +66,7 @@ SQLite. The database files are created automatically in the `config/` folder the
 | id | INTEGER | Primary key |
 | text | TEXT | The note. Notes about a specific change start with a label like `[AAPL: Tariffs (New)]` |
 
-Company and report data is not stored. It comes live from the SEC each time, and each downloaded report's risk paragraphs are cached in memory while the server runs.
+Company and report data is not stored in the database. It comes live from the SEC, and the company list, each company's filings, and each report's risk paragraphs are cached in memory while the server runs, so repeat lookups are instant and the app stays under the SEC's request limits.
 
 ## Instructions for Running the Application
 
@@ -153,7 +153,7 @@ Not deployed. The app runs locally (see the instructions above). GitHub Pages ca
 - **The comparison matches paragraphs by shared words.** A risk that was heavily rewritten can show up as one "removed" and one "new" instead of "edited."
 - **Some filings are formatted unusually.** If the Risk Factors section can't be found in a report, the page says so instead of comparing.
 - **Depends on the SEC website.** Search and comparisons need an internet connection, and a comparison can take a few seconds the first time.
-- **Comparison results are not saved.** They are cached in memory while the server runs and recalculated after a restart.
+- **Comparison results are not saved.** They are cached in memory while the server runs and recalculated after a restart. A brand-new filing won't show up until the server is restarted.
 
 ## Future Improvements
 
