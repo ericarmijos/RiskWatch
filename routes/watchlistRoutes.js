@@ -6,8 +6,8 @@ const {getWatchlist, addToWatchlist, deleteFromWatchlist} = require("../model/wa
 router.route("/")
     .get((req, res) => res.json(getWatchlist()))
     .post((req, res) => {
-        const{name, ticker, added_at} = req.body || {};
-        if(!name || !ticker || !added_at){
+        const{title, ticker, added_at} = req.body || {};
+        if(!title || !ticker || !added_at){
             return res.status(400).json({error: "All fields are required"});
     }
     const existing = getWatchlist().find(
@@ -19,11 +19,11 @@ router.route("/")
             error: "Stock already exists in watchlist"
         });
     }
-    const id = addToWatchlist(name, ticker, added_at);
+    const id = addToWatchlist(title, ticker, added_at);
 
         return res.status(201).json({
             id,
-            name,
+            title,
             ticker,
             added_at
         });
