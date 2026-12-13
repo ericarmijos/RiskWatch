@@ -10,7 +10,7 @@ Team Full-Stack Project · Milestone 4: Final Application
 ## Team Members
 
 - Eric Armijos
-- Cody Wallen
+- Cody Whalen
 - Charley Madlock
 
 ## Project Description
