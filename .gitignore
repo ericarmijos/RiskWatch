@@ -1,4 +1,5 @@
-.DS_Store
-course-reference/
 node_modules/
 config/*.db
+raw/
+__pycache__/
+.DS_Store
