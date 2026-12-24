@@ -1,12 +1,10 @@
-"""Step 2 of 3: turn every paragraph into a 384-number vector with a small language model.
+"""Step 4: turn every paragraph into a 384-number vector with a small language model.
 
 The model is all-MiniLM-L6-v2. Two paragraphs that mean the same thing get
 vectors that point the same way, even when the wording is different. The web
 page runs the same model on what a visitor types, so search works on meaning.
 """
-import gzip
 import hashlib
-import json
 import pathlib
 import re
 import sys
@@ -15,6 +13,8 @@ import unicodedata
 
 import numpy as np
 import onnxruntime
+
+from pipeline.store import read
 
 MODEL_DIR = pathlib.Path(__file__).parent.parent / "model"      # the web page loads these same files
 MAX_TOKENS = 256
@@ -76,15 +76,14 @@ class Embedder:
         return out
 
 
-def unique_paragraphs(path):
-    """Each distinct paragraph once, in a fixed order."""
+def unique_paragraphs(companies):
+    """Each distinct paragraph from the two newest reports, once, in a fixed order."""
     seen = {}
-    with gzip.open(path, "rt", encoding="utf8") as f:
-        for line in f:
-            for report in json.loads(line)["reports"]:
-                for text in report["paragraphs"]:
-                    if len(text.split()) >= MIN_WORDS:
-                        seen.setdefault(text, len(seen))
+    for company in companies:
+        for report in company["reports"][:2]:
+            for text in report["paragraphs"]:
+                if len(text.split()) >= MIN_WORDS:
+                    seen.setdefault(text, len(seen))
     return list(seen)
 
 
@@ -108,6 +107,6 @@ def load(path, texts):
 
 if __name__ == "__main__":
     source, target = sys.argv[1:3]
-    texts = unique_paragraphs(source)
+    texts = unique_paragraphs(read(source))
     print(len(texts), "unique paragraphs", flush=True)
     save(target, texts, Embedder()(texts, log=True))

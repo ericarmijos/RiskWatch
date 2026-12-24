@@ -1,4 +1,4 @@
-"""Step 3 of 3: sort, compare and place every risk, then write the files the web page reads.
+"""Step 5: sort, compare and place every risk, then write the files the web page reads.
 
 For each paragraph in a company's newest report:
   topic    the closest topic in topics.py
@@ -8,7 +8,6 @@ For each paragraph in a company's newest report:
 For companies with two reports we also list what was added, removed or reworded.
 """
 import datetime
-import gzip
 import json
 import pathlib
 import shutil
@@ -20,6 +19,7 @@ import umap
 
 from pipeline.compare import compare
 from pipeline.embed import Embedder, load, unique_paragraphs
+from pipeline.store import read
 from pipeline.topics import OTHER, TOPICS
 
 SAME_RISK = 0.70
@@ -51,6 +51,11 @@ def with_titles(paragraphs):
     return out
 
 
+def blocks(size, step=2_000):
+    """Work through a big table a slice at a time, so it fits in memory."""
+    return (slice(at, at + step) for at in range(0, size, step))
+
+
 def topic_of(vectors, embed, everyone):
     """The closest topic, after asking the 8 most similar paragraphs as well.
 
@@ -62,7 +67,7 @@ def topic_of(vectors, embed, everyone):
     starts = np.cumsum([0] + [len(TOPICS[n]) for n in names[:-1]])
     score = lambda v: np.maximum.reduceat(v @ lines.T, starts, axis=1)
     own, all_scores = score(vectors), score(everyone)
-    near = np.argpartition(-(vectors @ everyone.T), 8, axis=1)[:, :8]
+    near = np.concatenate([np.argpartition(-(vectors[b] @ everyone.T), 8, axis=1)[:, :8] for b in blocks(len(vectors))])
     mixed = 0.5 * own + 0.5 * all_scores[near].mean(1)
     return np.where(own.max(1) >= MIN_TOPIC, mixed.argmax(1), len(names))
 
@@ -80,14 +85,13 @@ def main(raw, vectors_file, target):
     target = pathlib.Path(target)
     shutil.rmtree(target, ignore_errors=True)
     (target / "c").mkdir(parents=True)
-    with gzip.open(raw, "rt", encoding="utf8") as f:
-        loaded = [json.loads(line) for line in f]
+    loaded = read(raw)
     companies = [c for c in loaded if c["reports"] and c["reports"][0]["status"] == "ok"]
     companies.sort(key=lambda c: c["ticker"])
     skipped = [{"t": c["ticker"], "why": c["error"] or (c["reports"] or [{"status": "no annual report"}])[0]["status"]}
                for c in loaded if c not in companies]
 
-    texts = unique_paragraphs(raw)
+    texts = unique_paragraphs(loaded)
     vector_of = dict(zip(texts, load(vectors_file, texts)))
 
     points = [(n, title, text) for n, c in enumerate(companies) for title, text in with_titles(c["reports"][0]["paragraphs"])]
@@ -99,7 +103,7 @@ def main(raw, vectors_file, target):
 
     # Peers: for each paragraph, the best match in every other company.
     first = np.flatnonzero(np.r_[True, owner[1:] != owner[:-1]])
-    best = np.maximum.reduceat(V @ V.T, first, axis=1)
+    best = np.concatenate([np.maximum.reduceat(V[b] @ V.T, first, axis=1) for b in blocks(len(V))])
     best[np.arange(len(V)), owner] = -1
     peers = (best >= SAME_RISK).sum(1)
 

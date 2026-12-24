@@ -1,11 +1,13 @@
-"""Step 1 of 3: download the two newest annual reports for every S&P 500 company.
+"""Step 1: download every annual report since 2014 for the S&P 500.
 
-For each company we save the paragraphs of its Risk Factors section for this
-year and last year, plus the 8-K notices filed since then. American companies
-file Form 10-K. Foreign companies listed in the US file Form 20-F, and
-foreign.txt lists the ones we follow.
+For each report we save the paragraphs of its Risk Factors section, plus the
+8-K notices filed since the newest one. American companies file Form 10-K.
+Foreign companies listed in the US file Form 20-F, and foreign.txt lists the
+ones we follow.
 
-The SEC allows 10 requests a second. One shared limiter keeps all threads at 6.
+The SEC allows 10 requests a second. One shared limiter keeps all threads
+under the number in SEC_PER_SECOND. The work can be split between machines
+with SHARD=0/4, 1/4 and so on; then the limits have to add up to less than 10.
 """
 import csv
 import gzip
@@ -21,14 +23,16 @@ import urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 from pipeline.extract import extract_risk_factors
+from pipeline.store import write
 
 CONSTITUENTS = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 TICKERS = "https://www.sec.gov/files/company_tickers.json"
-ANNUAL = ("10-K", "20-F")
 SUBMISSIONS = "https://data.sec.gov/submissions/"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}"
-USER_AGENT = os.environ.get("SEC_USER_AGENT") or "RiskWatch/2.0"
-PER_SECOND = 6
+USER_AGENT = os.environ.get("SEC_USER_AGENT") or "RiskWatch/2.0 (https://github.com/ericarmijos/RiskWatch)"
+PER_SECOND = float(os.environ.get("SEC_PER_SECOND") or 6)
+SINCE = "2014-01-01"
+ANNUAL = ("10-K", "20-F")
 RETRY = {429, 500, 502, 503, 504}
 
 _lock, _next = threading.Lock(), [0.0]
@@ -62,27 +66,27 @@ def get(url):
 
 
 def filing_rows(cik):
-    """Every filing, newest first. Big banks file so much that a year spans many pages."""
+    """Every filing since SINCE, newest first. Big banks file so much that a year spans many pages."""
     main = json.loads(get(f"{SUBMISSIONS}CIK{cik:010d}.json"))["filings"]
     keys = ("form", "accessionNumber", "filingDate", "reportDate", "primaryDocument", "items")
     yield from zip(*(main["recent"][k] for k in keys))
     for older in main.get("files", []):
+        if older.get("filingTo", "9999") < SINCE:
+            break
         page = json.loads(get(SUBMISSIONS + older["name"]))
         yield from zip(*(page[k] for k in keys))
 
 
-def company_filings(cik):
+def company_filings(cik, since=SINCE):
     reports, events = [], []
-    for seen, (form, accession, filed, period, document, items) in enumerate(filing_rows(cik)):
+    for form, accession, filed, period, document, items in filing_rows(cik):
+        if filed < since:
+            break
         url = ARCHIVE.format(cik=cik, accession=accession.replace("-", ""), document=document)
         if form in ANNUAL and document:
             reports.append({"form": form, "filed": filed, "period": period, "url": url})
-            if len(reports) == 2:
-                break
         elif form == "8-K" and not reports:
             events.append({"filed": filed, "items": items, "url": url})
-        if seen > 60000:
-            break
     return reports, events
 
 
@@ -94,13 +98,16 @@ def _parse(html, form):
 def collect(row, workers):
     ticker, cik = row["Symbol"].replace(".", "-"), int(row["CIK"])
     out = {"ticker": ticker, "cik": cik, "name": row["Security"], "sector": row["GICS Sector"],
-           "industry": row["GICS Sub-Industry"], "reports": [], "events": [], "error": ""}
+           "industry": row["GICS Sub-Industry"], "foreign": bool(row.get("foreign")), "reports": [], "events": [], "error": ""}
     try:
         reports, out["events"] = company_filings(cik)
-        for report in reports:
-            status, method, paragraphs = workers.submit(_parse, get(report["url"]), report["form"]).result()
+        for report in reports[:2] if out["foreign"] else reports:
+            try:
+                status, method, paragraphs = workers.submit(_parse, get(report["url"]), report["form"]).result()
+            except Exception as error:              # one bad report must not lose the other years
+                status, method, paragraphs = "error", f"{type(error).__name__}: {error}"[:200], []
             out["reports"].append({**report, "status": status, "method": method, "paragraphs": paragraphs})
-    except Exception as error:                      # one bad filing must not stop the other 499
+    except Exception as error:                      # one bad company must not stop the other 499
         out["error"] = f"{type(error).__name__}: {error}"[:200]
     return out
 
@@ -112,23 +119,20 @@ def foreign_rows():
         ticker, _, sector = line.partition(",")
         if ticker in known:
             yield {"Symbol": ticker, "CIK": known[ticker]["cik_str"], "Security": known[ticker]["title"],
-                   "GICS Sector": sector, "GICS Sub-Industry": ""}
+                   "GICS Sector": sector, "GICS Sub-Industry": "Foreign company", "foreign": True}
 
 
 def main(target, limit):
+    part, parts = map(int, (os.environ.get("SHARD") or "0/1").split("/"))
     rows = list(csv.DictReader(io.StringIO(get(CONSTITUENTS)))) + list(foreign_rows())
-    rows = rows[:limit or None]
+    rows = rows[part::parts][:limit or None]
     started, done = time.time(), 0
-    target = pathlib.Path(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor() as workers, ThreadPoolExecutor(12) as threads, \
-            gzip.open(target, "wt", encoding="utf8") as f:
+    with ProcessPoolExecutor() as workers, ThreadPoolExecutor(8) as threads, write(target) as f:
         for company in threads.map(lambda r: collect(r, workers), rows):
             f.write(json.dumps(company, ensure_ascii=False) + "\n")
             done += 1
             sizes = [len(r["paragraphs"]) for r in company["reports"]]
-            print(f"{done}/{len(rows)} {company['ticker']} {sizes} {company['error']}", flush=True)
-    print(f"finished in {time.time() - started:.0f}s")
+            print(f"{time.time() - started:.0f}s {done}/{len(rows)} {company['ticker']} {sizes} {company['error']}", flush=True)
 
 
 if __name__ == "__main__":
