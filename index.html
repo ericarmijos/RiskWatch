@@ -2,61 +2,50 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="RiskWatch shows which risk factors a company added, removed, or reworded in its annual report.">
-    <meta name="author" content="Eric Armijos, Cody Wallen, Charley Madlock">
-    <title>RiskWatch | Home</title>
-
-    <link rel="stylesheet" href="style.css">
-    <script src="main.js" defer></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>RiskWatch: a map of what big companies are afraid of</title>
+    <meta name="description" content="Search thousands of risks from S&amp;P 500 annual reports by meaning, see which ones are rare, and read what each company changed.">
+    <meta name="theme-color" content="#0f1747">
+    <meta property="og:title" content="RiskWatch">
+    <meta property="og:description" content="A map of what America's biggest companies are afraid of, built from their annual reports.">
+    <link rel="icon" href="site/icon.svg">
+    <link rel="preload" href="site/fonts/schibsted.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="site/style.css">
 </head>
 <body>
+    <a class="skip" href="#panel">Skip to content</a>
 
-    <header class="site-header">
-        <nav class="navbar">
-            <a href="index.html" class="logo"><span class="logo-mark" aria-hidden="true">R</span>RiskWatch</a>
+    <div id="stage">
+        <canvas id="map" aria-label="Map of risks. Every dot is one risk from an annual report. Similar risks sit close together."></canvas>
+        <div id="places" aria-hidden="true"></div>
+        <svg id="lines" aria-hidden="true"></svg>
+        <div id="tip" role="status" hidden></div>
+        <div id="legend" role="group" aria-label="Show or hide groups of risks"></div>
+        <div id="zoom" role="group" aria-label="Map zoom">
+            <button type="button" data-zoom="1.6" aria-label="Zoom in">+</button>
+            <button type="button" data-zoom="0.625" aria-label="Zoom out">&minus;</button>
+            <button type="button" data-zoom="0" aria-label="Show the whole map">Reset</button>
+        </div>
+    </div>
 
-            <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
-                <span class="bar"></span>
-                <span class="bar"></span>
-                <span class="bar"></span>
-            </button>
+    <div id="sheet">
+        <header>
+            <a class="logo" href="#/">
+                <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="8" cy="19" r="3.2"/><circle cx="15" cy="8" r="4.4"/><circle cx="22.5" cy="18.5" r="2.4"/><path d="M8 19 15 8l7.5 10.5"/></svg>
+                RiskWatch
+            </a>
+            <nav aria-label="Main">
+                <a href="#/">Map</a>
+                <a href="#/companies">Companies</a>
+                <a href="#/changes">Changes</a>
+                <a href="#/saved">Saved</a>
+                <a href="#/how">How it works</a>
+            </nav>
+        </header>
+        <main id="panel" tabindex="-1"></main>
+    </div>
 
-            <ul class="nav-links" id="nav-links">
-                <li><a href="index.html" class="active">Home</a></li>
-                <li><a href="search.html">Search</a></li>
-                <li><a href="compare.html">Compare</a></li>
-                <li><a href="watchlist.html">Watchlist</a></li>
-                <li><a href="watchlist.html#notes">Notes</a></li>
-            </ul>
-        </nav>
-    </header>
-
-    <section class="page-header">
-        <h1>See what changed in a company's risks</h1>
-        <p class="tagline">Search any public company by name or ticker</p>
-
-        <form class="search-form" action="search.html">
-            <label for="home-search">Company name or ticker</label>
-            <div class="search-row">
-                <input type="text" id="home-search" name="q" placeholder='e.g. "Acme Corp" or "ACME"'>
-                <button type="submit" class="btn btn-secondary">Search</button>
-            </div>
-        </form>
-    </section>
-
-    <main>
-        <section class="section" id="recent">
-            <h2>Your watchlist</h2>
-
-            <div class="card-row" id="recent-cards"></div>
-        </section>
-    </main>
-
-    <footer class="site-footer">
-        <p>&copy; <span id="year"></span> RiskWatch &middot; Eric Armijos &amp; Cody Wallen &amp; Charley Madlock</p>
-        <p class="footer-note">Data source: SEC EDGAR (public).</p>
-    </footer>
-
+    <noscript><p class="noscript">RiskWatch draws its map with JavaScript. Turn it on to use the site.</p></noscript>
+    <script type="module" src="site/app.js"></script>
 </body>
 </html>

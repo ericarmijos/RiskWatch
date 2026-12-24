@@ -1,172 +1,83 @@
 # RiskWatch
 
-**See what changed in a company's risk factors from one annual report to the next.**
+**A map of what America's biggest companies are afraid of.**
 
-CSI 345 Web Software Development · Muhlenberg College · Fall 2026
-Team Full-Stack Project · Milestone 4: Final Application
+[**Open the live map**](https://ericarmijos.github.io/RiskWatch/)
 
-**Repository:** https://github.com/ericarmijos/RiskWatch
+![The RiskWatch map: every dot is one risk from an annual report, colored by topic](docs/map.png)
 
-## Team Members
+Every year, public companies must list the risks that could hurt their business (Item 1A of Form 10-K). The lists are long, and most of the text is copied from the year before. RiskWatch reads them so you can:
 
-- Eric Armijos
-- Cody Whalen
-- Charley Madlock
+- **Search by meaning.** Type "chips cannot be sold to China" and get the right paragraphs, even when no words match. The language model runs in your browser, so your search never leaves your computer.
+- **See what is unusual.** Each risk shows how many other companies say something very close.
+- **Read only what changed.** Two reports from the same company, compared word by word, with a flag when a risk goes from "could happen" to "has happened."
 
-## Project Description
+## How it works
 
-Every public company files an annual report (Form 10-K) with the SEC. One section of it, Item 1A "Risk Factors," lists everything that could hurt the business. Most of that section is copied from the year before, so the risks that actually changed are easy to miss.
+```
+SEC EDGAR ──> collect.py ──> embed.py ──> analyze.py ──> data/ ──> map in the browser
+              find the       paragraph    topics, peers,
+              risk section   to vector    map, changes
+```
 
-RiskWatch finds those changes. You search for any public company, pick two of its annual reports, and RiskWatch downloads both from the SEC, pulls out the Risk Factors section, and labels every risk as **new**, **removed**, **edited**, or **unchanged**. You can save companies to a watchlist and write notes about the changes that matter to you.
-
-It is built for individual investors and students who want to know what changed in a company's risks without reading two long reports side by side.
-
-## Major Features
-
-| Feature | What it does |
-|---|---|
-| **Company search** | Search any company registered with the SEC by name or ticker |
-| **Annual reports** | See every 10-K a company has filed and open the original report on sec.gov |
-| **Risk comparison** | Compare the Risk Factors of two years, color-coded: green = new, red = removed, yellow = edited |
-| **Summary and filters** | Counts of new, removed, edited, and unchanged risks, with All / New / Removed / Edited filters |
-| **Watchlist** | Add and remove companies. Saved in the database, so it is still there after a refresh or restart |
-| **Notes (full CRUD)** | Create, read, update, and delete notes, either general or tied to a specific risk change |
-
-**Main user flow:** Home → search for a company → company page → add to watchlist and pick two years → compare → add a note → Watchlist & Notes page.
-
-## Technologies Used
-
-- **Frontend:** HTML, CSS, JavaScript (DOM, `fetch`, async/await). No frameworks.
-- **Backend:** Node.js and Express, with `cors` and Express's JSON middleware
-- **Database:** SQLite, using Node's built-in `node:sqlite` module
-- **Data source:** SEC EDGAR public data (`company_tickers.json`, the submissions API, and the 10-K documents)
-
-## Database Used
-
-SQLite. The database files are created automatically in the `config/` folder the first time the server starts, so there is nothing to set up:
-
-- `config/notes.db` holds the notes
-- `config/watchlist.db` holds the watchlist
-
-## Main Data Models
-
-**watchlist** (`watchlist.db`)
-
-| Column | Type | Meaning |
+| Step | File | What it does |
 |---|---|---|
-| id | INTEGER | Primary key |
-| title | TEXT | Company name |
-| ticker | TEXT | Stock ticker, e.g. AAPL |
-| added_at | TEXT | Date the company was added |
+| Collect | `pipeline/collect.py`, `extract.py` | Downloads each company's two newest 10-Ks and the 8-K notices since. Finds the risk section in many different page layouts. Shared limit of 6 requests a second. |
+| Embed | `pipeline/embed.py` | Turns each paragraph into a 384-number vector with all-MiniLM-L6-v2 (int8, ONNX Runtime). |
+| Analyze | `pipeline/analyze.py`, `topics.py` | Assigns one of 22 topics, counts close matches at other companies, and lays out the map with UMAP. |
+| Compare | `pipeline/compare.py` | Matches paragraphs between two reports, half by shared words (TF-IDF) and half by meaning. |
+| Show | `site/` | Plain JavaScript modules. WebGL draws the map. The same model runs in a web worker for search. |
+| Serve | `app.js`, `routes/`, `controllers/`, `models/`, `services/` | Express and SQLite. Saves companies and notes, and compares any public company at the SEC on request. |
 
-**saved_notes** (`notes.db`)
+No framework and no build step.
 
-| Column | Type | Meaning |
-|---|---|---|
-| id | INTEGER | Primary key |
-| text | TEXT | The note. Notes about a specific change start with a label like `[AAPL: Tariffs (New)]` |
+## What is loaded
 
-Company and report data is not stored in the database. It comes live from the SEC, and the company list, each company's filings, and each report's risk paragraphs are cached in memory while the server runs, so repeat lookups are instant and the app stays under the SEC's request limits.
+42 S&P 500 companies and 4,309 risks, mostly from reports filed in 2025. Three of them (Citigroup, Nvidia and Oracle) have two reports, so they also have comparisons. `python3 -m pipeline.collect` covers the whole index.
 
-## Instructions for Running the Application
+## Run it
 
-**You need:** Node.js 22.13 or newer (check with `node -v`).
+```bash
+npm install
+npm start          # http://localhost:3000
+```
 
-1. Clone or download this repository and open the folder in a terminal.
-2. Install the dependencies:
-   ```
-   npm install
-   ```
-3. Start the server:
-   ```
-   npm start
-   ```
-   The terminal shows `Server running at http://localhost:3000`. Node may also print a warning that SQLite is experimental. That is normal.
-4. Open **http://localhost:3000** in a browser.
-5. The database files are created automatically on the first start. To start over with an empty watchlist and no notes, stop the server and delete the two `.db` files in `config/`.
+The page also works on any static host. Without the server, saved companies and notes stay in the browser.
 
-**Using it:** type a company name or ticker in the search bar (for example "Apple" or "MSFT") → open the company → click **+ Add to Watchlist** → choose a newer and an older year → **Compare** → click **+ Note** on any change. The **Watchlist & Notes** page shows everything you saved.
+To rebuild the data (Python 3.11 or newer):
 
-The app must be opened through `http://localhost:3000` while the server is running. The search, reports, and comparison all go through the server.
+```bash
+pip install -r requirements.txt
+export SEC_USER_AGENT="Your Name your@email.com"     # the SEC asks scripts to say who they are
+python3 -m pipeline.collect raw/filings.jsonl.gz
+python3 -m pipeline.embed raw/filings.jsonl.gz raw/vectors.npy
+python3 -m pipeline.analyze raw/filings.jsonl.gz raw/vectors.npy data
+```
 
-## Routes / API Endpoints
+Tests: `python3 -m unittest`
+
+## API
 
 | Method | Route | What it does |
 |---|---|---|
-| GET | `/api/sec/search?q=apple` | Search SEC companies by name or ticker (up to 20 results) |
-| GET | `/api/sec/filings?ticker=AAPL` | A company's annual reports (10-Ks) |
-| GET | `/api/sec/compare?ticker=AAPL&newer=2025&older=2024` | Compare the Risk Factors of two reports |
-| GET | `/api/watchlist` | All saved companies |
-| POST | `/api/watchlist` | Add a company (`title`, `ticker`, `added_at`) |
+| GET | `/api/sec/search?q=apple` | Find a company by name or ticker |
+| GET | `/api/sec/filings?ticker=AAPL` | List its annual reports |
+| GET | `/api/sec/compare?ticker=AAPL&newer=2025&older=2024` | Compare two reports |
+| GET, POST | `/api/watchlist` | List or save companies |
 | DELETE | `/api/watchlist/:ticker` | Remove a company |
-| GET | `/api/notes` | All notes |
-| GET | `/api/notes/:id` | One note |
-| POST | `/api/notes` | Create a note (`text`) |
-| PUT | `/api/notes/:id` | Update a note (`text`) |
-| DELETE | `/api/notes/:id` | Delete a note |
+| GET, POST | `/api/notes` | List or add notes |
+| GET, PUT, DELETE | `/api/notes/:id` | Read, change or delete one note |
 
-**Error handling:**
+## Limits
 
-| Status | When |
-|---|---|
-| 400 | Missing or invalid input: empty note, invalid note id, missing watchlist fields, missing ticker, bad years, invalid JSON |
-| 404 | Company, report, note, watchlist entry, or route not found |
-| 409 | Company is already on the watchlist |
-| 422 | The Risk Factors section could not be found in a report |
-| 500 | SEC or server error |
+- Topics are the model's best guess. A paragraph that fits two topics gets one.
+- "Very close" means a similarity of 0.70 or more out of 1. That cutoff was chosen by reading samples, not by a formal test.
+- "Now says it happened" is a wording rule and can miss unusual phrasing.
+- A company whose risk section sits in a separate document is skipped (Wells Fargo is one).
+- This is a reading tool, not investment advice.
 
-The pages show a readable message for each of these instead of failing silently.
+## Team
 
-## Project Structure
+RiskWatch began as a team project by Eric Armijos, Charley Madlock and Cody Whalen. That version is kept in the [`first-version`](https://github.com/ericarmijos/RiskWatch/tree/first-version) branch.
 
-The backend follows the routes → controllers → models pattern from class:
-
-```
-app.js                              Starts Express, middleware, routes, 404 and error handlers
-config/dbConnect.js                 Opens the SQLite databases and creates the tables
-routes/watchlistRoutes.js           /api/watchlist routes
-routes/notesRoutes.js               /api/notes routes (full CRUD)
-routes/secRoutes.js                 /api/sec routes
-controllers/watchlistController.js  Validates watchlist requests and sends responses
-controllers/notesController.js      Validates note requests and sends responses
-controllers/secController.js        Search, filings, and compare requests
-models/watchlistModel.js            Watchlist database queries
-models/notesModel.js                Notes database queries
-services/secService.js              Gets company lists, 10-Ks, and report text from the SEC
-services/riskCompare.js             Finds the Risk Factors section and labels each change
-index.html                  Home page: search and watchlist cards
-search.html                 Search results
-company.html                One company's reports, watchlist button, compare form
-compare.html                Side-by-side changes, summary counts, filters, notes
-watchlist.html              Watchlist table and Notes section
-main.js                     Frontend JavaScript shared by every page
-style.css                   One shared stylesheet
-```
-
-## Deployed URL
-
-Not deployed. The app runs locally (see the instructions above). GitHub Pages can only host static files, so it cannot run the Express server or the database.
-
-## Known Limitations
-
-- **No login.** Everyone who uses the same server shares one watchlist and one set of notes.
-- **The comparison matches paragraphs by shared words.** A risk that was heavily rewritten can show up as one "removed" and one "new" instead of "edited."
-- **Some filings are formatted unusually.** If the Risk Factors section can't be found in a report, the page says so instead of comparing.
-- **Depends on the SEC website.** Search and comparisons need an internet connection, and a comparison can take a few seconds the first time.
-- **Comparison results are not saved.** They are cached in memory while the server runs and recalculated after a restart. A brand-new filing won't show up until the server is restarted.
-
-## Future Improvements
-
-- Login and user accounts so each person has their own watchlist and notes
-- Save comparison results in the database
-- Smarter matching for heavily reworded risks
-- Group risks by category (cybersecurity, supply chain, regulation, and so on)
-- Alerts when a company on the watchlist files a new annual report
-- Deploy the app online
-
-## AI Usage
-
-**Tool used:** Claude (Anthropic), allowed under the course AI policy.
-
-Generative AI tools were used strictly as a supplementary aid during this project to assist with formatting, structural organization, and troubleshooting implementation challenges. All core concepts, analysis, writing, and primary project deliverables were developed and executed independently by our team.
-
+Model: [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) (Apache 2.0). Runtime: [ONNX Runtime](https://onnxruntime.ai) (MIT). Fonts: Schibsted Grotesk and Literata (OFL).
