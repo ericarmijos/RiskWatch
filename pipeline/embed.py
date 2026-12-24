@@ -5,6 +5,7 @@ vectors that point the same way, even when the wording is different. The web
 page runs the same model on what a visitor types, so search works on meaning.
 """
 import gzip
+import hashlib
 import json
 import pathlib
 import re
@@ -87,8 +88,26 @@ def unique_paragraphs(path):
     return list(seen)
 
 
+def fingerprint(texts):
+    """Changes if any paragraph changes or moves."""
+    return hashlib.sha256("\n".join(texts).encode("utf8")).hexdigest()
+
+
+def save(path, texts, vectors):
+    np.savez(path, vectors=np.round(vectors * 127).astype(np.int8), made_from=fingerprint(texts))
+
+
+def load(path, texts):
+    """Vectors only make sense next to the exact paragraphs they were made from, in the same order."""
+    with np.load(path) as saved:
+        if str(saved["made_from"]) != fingerprint(texts):
+            raise SystemExit("The vectors were made from different paragraphs. Run pipeline.embed again.")
+        vectors = saved["vectors"].astype(np.float32)
+    return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+
 if __name__ == "__main__":
     source, target = sys.argv[1:3]
     texts = unique_paragraphs(source)
     print(len(texts), "unique paragraphs", flush=True)
-    np.save(target, np.round(Embedder()(texts, log=True) * 127).astype(np.int8))
+    save(target, texts, Embedder()(texts, log=True))

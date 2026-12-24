@@ -50,8 +50,8 @@ To rebuild the data (Python 3.11 or newer):
 pip install -r requirements.txt
 export SEC_USER_AGENT="Your Name your@email.com"     # the SEC asks scripts to say who they are
 python3 -m pipeline.collect raw/filings.jsonl.gz
-python3 -m pipeline.embed raw/filings.jsonl.gz raw/vectors.npy
-python3 -m pipeline.analyze raw/filings.jsonl.gz raw/vectors.npy data
+python3 -m pipeline.embed raw/filings.jsonl.gz raw/vectors.npz
+python3 -m pipeline.analyze raw/filings.jsonl.gz raw/vectors.npz data
 ```
 
 Tests: `python3 -m unittest`

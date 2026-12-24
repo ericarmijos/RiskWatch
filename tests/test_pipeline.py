@@ -1,5 +1,7 @@
 """Run with: python3 -m unittest"""
 import json
+import pathlib
+import tempfile
 import unittest
 from unittest import mock
 
@@ -7,7 +9,7 @@ import numpy as np
 
 from pipeline import collect
 from pipeline.compare import compare, word_diff
-from pipeline.embed import MODEL_DIR, Tokenizer
+from pipeline.embed import MODEL_DIR, Tokenizer, load, save
 from pipeline.extract import extract_risk_factors, html_to_lines
 
 
@@ -106,6 +108,16 @@ class CollectTests(unittest.TestCase):
             reports, events = collect.company_filings(1)
         self.assertEqual([r["period"] for r in reports], ["2025-12-31", "2024-12-31"])
         self.assertEqual([e["items"] for e in events], ["5.02"])
+
+
+class VectorTests(unittest.TestCase):
+    def test_refuses_vectors_made_from_reordered_paragraphs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "vectors.npz"
+            save(path, ["first", "second"], np.eye(2, dtype=np.float32))
+            self.assertEqual(load(path, ["first", "second"]).shape, (2, 2))
+            with self.assertRaises(SystemExit):
+                load(path, ["second", "first"])
 
 
 class TokenizerTests(unittest.TestCase):

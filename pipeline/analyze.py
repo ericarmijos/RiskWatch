@@ -19,7 +19,7 @@ import numpy as np
 import umap
 
 from pipeline.compare import compare
-from pipeline.embed import Embedder, unique_paragraphs
+from pipeline.embed import Embedder, load, unique_paragraphs
 from pipeline.topics import OTHER, TOPICS
 
 SAME_RISK = 0.70
@@ -88,9 +88,7 @@ def main(raw, vectors_file, target):
                for c in loaded if c not in companies]
 
     texts = unique_paragraphs(raw)
-    unit = np.load(vectors_file).astype(np.float32)
-    unit /= np.linalg.norm(unit, axis=1, keepdims=True)
-    vector_of = dict(zip(texts, unit))
+    vector_of = dict(zip(texts, load(vectors_file, texts)))
 
     points = [(n, title, text) for n, c in enumerate(companies) for title, text in with_titles(c["reports"][0]["paragraphs"])]
     owner = np.array([p[0] for p in points])
