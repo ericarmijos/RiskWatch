@@ -1,7 +1,9 @@
 """Step 1 of 3: download the two newest annual reports for every S&P 500 company.
 
-For each company we save the paragraphs of its Risk Factors section (Item 1A of
-Form 10-K) for this year and last year, plus the 8-K notices filed since then.
+For each company we save the paragraphs of its Risk Factors section for this
+year and last year, plus the 8-K notices filed since then. American companies
+file Form 10-K. Foreign companies listed in the US file Form 20-F, and
+foreign.txt lists the ones we follow.
 
 The SEC allows 10 requests a second. One shared limiter keeps all threads at 6.
 """
@@ -21,6 +23,8 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pipeline.extract import extract_risk_factors
 
 CONSTITUENTS = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
+TICKERS = "https://www.sec.gov/files/company_tickers.json"
+ANNUAL = ("10-K", "20-F")
 SUBMISSIONS = "https://data.sec.gov/submissions/"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}"
 USER_AGENT = os.environ.get("SEC_USER_AGENT") or "RiskWatch/2.0"
@@ -71,8 +75,8 @@ def company_filings(cik):
     reports, events = [], []
     for seen, (form, accession, filed, period, document, items) in enumerate(filing_rows(cik)):
         url = ARCHIVE.format(cik=cik, accession=accession.replace("-", ""), document=document)
-        if form == "10-K" and document:
-            reports.append({"filed": filed, "period": period, "url": url})
+        if form in ANNUAL and document:
+            reports.append({"form": form, "filed": filed, "period": period, "url": url})
             if len(reports) == 2:
                 break
         elif form == "8-K" and not reports:
@@ -82,8 +86,8 @@ def company_filings(cik):
     return reports, events
 
 
-def _parse(html):
-    section = extract_risk_factors(html)
+def _parse(html, form):
+    section = extract_risk_factors(html, form)
     return section.status, section.method, section.paragraphs
 
 
@@ -94,15 +98,26 @@ def collect(row, workers):
     try:
         reports, out["events"] = company_filings(cik)
         for report in reports:
-            status, method, paragraphs = workers.submit(_parse, get(report["url"])).result()
+            status, method, paragraphs = workers.submit(_parse, get(report["url"]), report["form"]).result()
             out["reports"].append({**report, "status": status, "method": method, "paragraphs": paragraphs})
     except Exception as error:                      # one bad filing must not stop the other 499
         out["error"] = f"{type(error).__name__}: {error}"[:200]
     return out
 
 
+def foreign_rows():
+    """Look up the SEC number for each ticker in foreign.txt."""
+    known = {c["ticker"]: c for c in json.loads(get(TICKERS)).values()}
+    for line in (pathlib.Path(__file__).parent / "foreign.txt").read_text().splitlines():
+        ticker, _, sector = line.partition(",")
+        if ticker in known:
+            yield {"Symbol": ticker, "CIK": known[ticker]["cik_str"], "Security": known[ticker]["title"],
+                   "GICS Sector": sector, "GICS Sub-Industry": ""}
+
+
 def main(target, limit):
-    rows = list(csv.DictReader(io.StringIO(get(CONSTITUENTS))))[:limit or None]
+    rows = list(csv.DictReader(io.StringIO(get(CONSTITUENTS)))) + list(foreign_rows())
+    rows = rows[:limit or None]
     started, done = time.time(), 0
     target = pathlib.Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,7 @@
-"""Step 1: pull the Risk Factors section out of an annual report (Form 10-K).
+"""Step 1: pull the Risk Factors section out of an annual report.
+
+Works on Form 10-K (American companies, Item 1A) and Form 20-F (foreign
+companies listed in the US, Item 3.D).
 
 Reports are HTML, but every company lays them out differently. The three
 problems this file solves:
@@ -40,6 +43,9 @@ PLAIN_END = re.compile(
 )
 RUN_IN_START = re.compile(r"^RISK FACTORS\.\s+[A-Z]")
 RUN_IN_END = re.compile(r"^(LEGAL PROCEEDINGS|PROPERTIES|CYBERSECURITY|UNRESOLVED STAFF COMMENTS)\.\s")
+# Form 20-F: risks are part D of Item 3 and stop where Item 4 begins.
+FOREIGN_START = re.compile(r"^((item\s*)?3?\W*d\W+)?(forward.looking\W*statements\s+and\s+)?risk\s+factors\W*$", re.I)
+FOREIGN_END = re.compile(r"^(item\s*4a?\b|information\s+on\s+the\s+(company|corporation|group|bank)\W*$)", re.I)
 RISK_WORDS = re.compile(
     r"\b(could|may|might|adversely|harm|risks?|material(ly)?|uncertain\w*)\b", re.I
 )
@@ -171,8 +177,12 @@ def _clean(lines):
     return kept
 
 
-def extract_risk_factors(html):
+def extract_risk_factors(html, form="10-K"):
     lines = html_to_lines(html)
+    if form == "20-F":
+        found = _best_section(lines, lambda l: len(l) < 90 and FOREIGN_START.match(l),
+                              lambda l: len(l) < 120 and FOREIGN_END.match(l))
+        return Section("ok", "foreign", _clean(lines[found[0] + 1:found[1]])) if found else Section("not_found")
     attempts = [
         ("item_heading",
          lambda l: len(l) < 200 and ITEM_1A.match(l),

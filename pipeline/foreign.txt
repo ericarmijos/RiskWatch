@@ -1,0 +1,29 @@
+TSM,Information Technology
+ASML,Information Technology
+SAP,Information Technology
+ARM,Information Technology
+SONY,Consumer Discretionary
+TM,Consumer Discretionary
+HMC,Consumer Discretionary
+BABA,Consumer Discretionary
+PDD,Consumer Discretionary
+SPOT,Communication Services
+NVO,Health Care
+AZN,Health Care
+NVS,Health Care
+SNY,Health Care
+GSK,Health Care
+HSBC,Financials
+MUFG,Financials
+UBS,Financials
+SAN,Financials
+SHEL,Energy
+TTE,Energy
+BP,Energy
+BHP,Materials
+RIO,Materials
+VALE,Materials
+UL,Consumer Staples
+DEO,Consumer Staples
+BUD,Consumer Staples
+BTI,Consumer Staples
