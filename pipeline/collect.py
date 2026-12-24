@@ -15,6 +15,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import threading
 import time
@@ -46,19 +47,24 @@ def _wait_turn():
     time.sleep(max(0, start - now))
 
 
+def _text(response):
+    body = response.read()
+    if response.headers.get("Content-Encoding") == "gzip":
+        body = gzip.decompress(body)
+    return body.decode("utf8", errors="replace")
+
+
 def get(url):
     for attempt in range(5):
         _wait_turn()
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
         try:
             with urllib.request.urlopen(request, timeout=90) as response:
-                body = response.read()
-                if response.headers.get("Content-Encoding") == "gzip":
-                    body = gzip.decompress(body)
-                return body.decode("utf8", errors="replace")
+                return _text(response)
         except urllib.error.HTTPError as error:
             if error.code not in RETRY or attempt == 4:
-                raise
+                why = re.sub(r"(?s)<style.*?</style>|<[^>]+>|\s+", " ", _text(error))
+                raise RuntimeError(f"{error.code} from {url}: {' '.join(why.split())[:600]}") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == 4:
                 raise
