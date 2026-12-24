@@ -1,6 +1,7 @@
 const express = require("express");
 require("./config/dbConnect");
 const cors = require("cors");
+const path = require("path");
 
 const app = express();
 
@@ -8,7 +9,10 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use(express.static(__dirname));
+// Only the web page's own files are public. The databases in config/ are not.
+for (const folder of ["site", "data", "model", "vendor"]) {
+    app.use(`/${folder}`, express.static(path.join(__dirname, folder)));
+}
 
 const watchlistRoutes = require("./routes/watchlistRoutes");
 app.use("/api/watchlist", watchlistRoutes);
@@ -20,7 +24,7 @@ const notesRoutes = require("./routes/notesRoutes");
 app.use("/api/notes", notesRoutes);
 
 app.get("/", (req, res) => {
-    res.sendFile(__dirname + "/index.html");
+    res.sendFile(path.join(__dirname, "index.html"));
 });
 
 app.use((req, res) => {
@@ -37,4 +41,5 @@ app.use((err, req, res, next) => {
     res.status(500).json({ error: "Something went wrong on the server" });
 });
 
-app.listen(3000, () => console.log("Server running at http://localhost:3000"));
+const port = process.env.PORT || 3000;
+app.listen(port, () => console.log(`Server running at http://localhost:${port}`));

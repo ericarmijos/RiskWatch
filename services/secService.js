@@ -1,7 +1,8 @@
 const { htmlToText, extractRiskFactors, splitParagraphs } = require("./riskCompare");
 
 const SEC_HEADERS = {
-    "User-Agent": "RiskWatch contact@example.com",
+    // The SEC asks scripts to say who they are. Set SEC_USER_AGENT to add your own contact.
+    "User-Agent": process.env.SEC_USER_AGENT || "RiskWatch/2.0",
     "Accept-Encoding": "gzip, deflate"
 };
 
