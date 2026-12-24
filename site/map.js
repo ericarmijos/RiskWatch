@@ -32,7 +32,7 @@ void main() {
     gl_FragColor = vec4(mix(tint, vec3(1.), core * .08 * lit) * alpha, alpha);
 }`;
 
-let gl, program, spots, buffers = {}, at = {};
+let gl, flat, program, spots, buffers = {}, at = {};
 let width = 0, height = 0, ratio = 1;
 let view = { x: .5, y: .5, zoom: 1 }, goal = null;
 let was, now, change = 1, arrive = still ? 1 : 0, frame = 0, last = 0;
@@ -57,6 +57,8 @@ function fill(name, values, size) {
 
 export function start() {
     gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true, alpha: true });
+    flat = gl ? null : canvas.getContext("2d");      // computers without WebGL get the same map, drawn more simply
+    if (flat) arrive = 1;
     const n = data.count;
     was = new Float32Array(n).fill(1);
     now = new Float32Array(n).fill(1);
@@ -139,9 +141,26 @@ function paint(time) {
         gl.uniform1f(set("change"), change);
         gl.drawArrays(gl.POINTS, 0, data.count);
     }
+    if (flat && width) paintFlat();
     placeLabels();
     drawLines();
     if (moving) draw();
+}
+
+function paintFlat() {
+    flat.setTransform(ratio, 0, 0, ratio, 0, 0);
+    flat.clearRect(0, 0, width, height);
+    const size = (width < 600 ? 1.9 : 2.5) * Math.pow(view.zoom, .55);
+    for (let i = 0; i < data.count; i++) {
+        const lit = was[i] + (now[i] - was[i]) * change, [x, y] = toScreen(data.x[i], data.y[i]);
+        if (x < -9 || y < -9 || x > width + 9 || y > height + 9) continue;
+        flat.globalAlpha = .1 + .9 * Math.min(1, lit);
+        flat.fillStyle = GROUPS[data.group[data.topic[i]]].bright;
+        flat.beginPath();
+        flat.arc(x, y, size * (.55 + lit * .75), 0, 7);
+        flat.fill();
+    }
+    flat.globalAlpha = 1;
 }
 
 function placeLabels() {
