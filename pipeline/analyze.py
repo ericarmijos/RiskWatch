@@ -107,8 +107,7 @@ def main(raw, vectors_file, target):
 
     # The map. Fixed seed, so the same data always gives the same picture.
     xy = umap.UMAP(n_neighbors=18, min_dist=0.12, metric="cosine", random_state=12, compatibility_layout=True).fit_transform(V)
-    low, high = np.percentile(xy, [0.3, 99.7], axis=0)
-    xy = np.clip((xy - low) / (high - low), 0, 1)
+    xy = (xy - xy.min(0)) / (xy.max(0) - xy.min(0))
 
     # A shorter vector for the browser: keep the directions that carry the most information.
     center = V.mean(0)
