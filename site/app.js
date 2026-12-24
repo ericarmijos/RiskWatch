@@ -1,6 +1,7 @@
 import { company, data, GROUPS, load, risk, similarTo } from "./data.js";
 import { search } from "./ai.js";
 import { escape, show } from "./diff.js";
+import { has, testPage, yearsPage } from "./findings.js";
 import * as map from "./map.js";
 import * as store from "./store.js";
 
@@ -169,6 +170,18 @@ const pages = {
             (pairs.length < data.companies.length ? `<p class="small" style="margin-top:18px">The other ${data.companies.length - pairs.length} companies have one report loaded so far. A comparison needs two.</p>` : "");
     },
 
+    async test() {
+        const mine = screen;
+        map.highlight(null);
+        await testPage(panel, () => mine === screen);
+    },
+
+    async years() {
+        const mine = screen;
+        map.highlight(null);
+        await yearsPage(panel, () => mine === screen);
+    },
+
     async saved() {
         const mine = screen, [list, notes] = await Promise.all([store.watched(), store.notes()]);
         if (mine !== screen) return;
@@ -198,7 +211,7 @@ const pages = {
                 <li>Two paragraphs count as "very close" when their similarity is 0.70 or higher out of 1.</li>
                 ${data.skipped.length ? `<li>Not included: ${data.skipped.map(s => s.t).join(", ")}, because the risk section is in a separate document or could not be read.</li>` : ""}
                 <li>This is a reading tool, not investment advice.</li></ul>
-            <h2>Who made it</h2><p>RiskWatch began as a team project by Eric Armijos, Charley Madlock and Cody Whalen. Eric leads the current version. The <a href="https://github.com/ericarmijos/RiskWatch">code is on GitHub</a>, and the filings come from the <a href="https://www.sec.gov/edgar/search/" target="_blank" rel="noopener">SEC's public database</a>.</p></div>`;
+            <h2>Who made it</h2><p>Eric Armijos builds RiskWatch. The first version was a class project with Charley Madlock and Cody Whalen. The <a href="https://github.com/ericarmijos/RiskWatch">code is on GitHub</a>, and the filings come from the <a href="https://www.sec.gov/edgar/search/" target="_blank" rel="noopener">SEC's public database</a>.</p></div>`;
     }
 };
 
@@ -307,13 +320,14 @@ function route() {
     document.body.classList.toggle("wide", rest[1] === "changes");
     const tab = { "": "#/", search: "#/", similar: "#/", c: rest[1] === "changes" ? "#/changes" : "#/companies" }[name] ?? `#/${name}`;
     document.querySelectorAll("nav a").forEach(a => a.getAttribute("href") === tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-    (pages[name] || pages.home)(...rest);
+    Promise.resolve((pages[name] || pages.home)(...rest)).catch(error => { panel.innerHTML = `<h1>This page did not load</h1><p class="lead">${escape(error.message)}. Refresh to try again.</p>`; });
     document.getElementById("sheet").scrollTop = 0;
 }
 
 try {
     await load();
     map.start();
+    document.querySelectorAll("nav [data-needs]").forEach(a => { a.hidden = !has(a.dataset.needs); });
     const legend = document.getElementById("legend");
     legend.innerHTML = GROUPS.filter(g => g.name !== "Other").map((g, k) => `<button type="button" aria-pressed="true" data-group="${k}" style="--c:${g.bright}"><i></i>${g.name}</button>`).join("");
     legend.addEventListener("click", e => { const b = e.target.closest("button"); if (b) b.setAttribute("aria-pressed", map.toggle(Number(b.dataset.group))); });

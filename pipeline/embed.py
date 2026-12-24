@@ -14,11 +14,13 @@ import unicodedata
 import numpy as np
 import onnxruntime
 
+from pipeline.compare import words
 from pipeline.store import read
 
 MODEL_DIR = pathlib.Path(__file__).parent.parent / "model"      # the web page loads these same files
 MAX_TOKENS = 256
-MIN_WORDS = 8
+MIN_WORDS = 8             # the comparison needs a vector for these
+MAP_WORDS = 20            # and the map needs one for these
 
 
 class Tokenizer:
@@ -82,7 +84,7 @@ def unique_paragraphs(companies):
     for company in companies:
         for report in company["reports"][:2]:
             for text in report["paragraphs"]:
-                if len(text.split()) >= MIN_WORDS:
+                if len(words(text)) >= MIN_WORDS or len(text.split()) >= MAP_WORDS:
                     seen.setdefault(text, len(seen))
     return list(seen)
 

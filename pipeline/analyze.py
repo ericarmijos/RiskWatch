@@ -18,13 +18,12 @@ import numpy as np
 import umap
 
 from pipeline.compare import compare
-from pipeline.embed import Embedder, load, unique_paragraphs
+from pipeline.embed import MAP_WORDS, Embedder, load, unique_paragraphs
 from pipeline.store import read
 from pipeline.topics import OTHER, TOPICS
 
 SAME_RISK = 0.70
 MIN_TOPIC = 0.35
-MIN_WORDS = 20            # shorter lines are headings and list fragments
 SEARCH_SIZE = 256         # numbers kept per paragraph for search in the browser
 SEARCH_BYTES = 12_000_000 # with many companies, keep fewer numbers so the download stays small
 
@@ -43,7 +42,7 @@ def with_titles(paragraphs):
     out, title = [], ""
     for text in paragraphs:
         size = len(text.split())
-        if size >= MIN_WORDS:
+        if size >= MAP_WORDS:
             out.append((title, text))
             title = ""
         else:
@@ -51,7 +50,7 @@ def with_titles(paragraphs):
     return out
 
 
-def blocks(size, step=2_000):
+def blocks(size, step=1_000):
     """Work through a big table a slice at a time, so it fits in memory."""
     return (slice(at, at + step) for at in range(0, size, step))
 
@@ -67,9 +66,14 @@ def topic_of(vectors, embed, everyone):
     starts = np.cumsum([0] + [len(TOPICS[n]) for n in names[:-1]])
     score = lambda v: np.maximum.reduceat(v @ lines.T, starts, axis=1)
     own, all_scores = score(vectors), score(everyone)
-    near = np.concatenate([np.argpartition(-(vectors[b] @ everyone.T), 8, axis=1)[:, :8] for b in blocks(len(vectors))])
+    near = np.concatenate([np.argpartition(-(vectors[b] @ everyone.T), 8, axis=1)[:, :8].copy() for b in blocks(len(vectors))])
     mixed = 0.5 * own + 0.5 * all_scores[near].mean(1)
     return np.where(own.max(1) >= MIN_TOPIC, mixed.argmax(1), len(names))
+
+
+def extras(folder):
+    """The result pages the site should show: the ones whose files exist."""
+    return [name for name in ("test", "years") if (folder / f"{name}.json").exists()]
 
 
 def notices(events):
@@ -83,7 +87,7 @@ def notices(events):
 
 def main(raw, vectors_file, target):
     target = pathlib.Path(target)
-    shutil.rmtree(target, ignore_errors=True)
+    shutil.rmtree(target / "c", ignore_errors=True)
     (target / "c").mkdir(parents=True)
     loaded = read(raw)
     companies = [c for c in loaded if c["reports"] and c["reports"][0]["status"] == "ok"]
@@ -108,7 +112,7 @@ def main(raw, vectors_file, target):
     peers = (best >= SAME_RISK).sum(1)
 
     # The map. Fixed seed, so the same data always gives the same picture.
-    xy = umap.UMAP(n_neighbors=18, min_dist=0.12, metric="cosine", random_state=12, compatibility_layout=True).fit_transform(V)
+    xy = umap.UMAP(n_neighbors=18, min_dist=0.12, metric="cosine", init="pca", random_state=12, compatibility_layout=True).fit_transform(V)
     xy = (xy - xy.min(0)) / (xy.max(0) - xy.min(0))
 
     # A shorter vector for the browser: keep the directions that carry the most information.
@@ -164,7 +168,7 @@ def main(raw, vectors_file, target):
     (target / "index.json").write_text(json.dumps({
         "built": datetime.date.today().isoformat(), "total": len(loaded), "paragraphs": len(V),
         "size": len(axes), "topics": names, "places": places, "usual": [round(float(u), 4) for u in usual],
-        "companies": index, "skipped": skipped}, ensure_ascii=False, separators=(",", ":")))
+        "companies": index, "skipped": skipped, "results": extras(target)}, ensure_ascii=False, separators=(",", ":")))
     print(len(index), "companies,", len(V), "risks,", dict(changed_total), "skipped", skipped)
 
 

@@ -4,8 +4,11 @@ import unittest
 import numpy as np
 
 from pipeline import store
+from pipeline.compare import compare
+from pipeline.embed import unique_paragraphs
 from pipeline.extract import extract_risk_factors
 from pipeline.moves import moves
+from pipeline.years import by_year
 from pipeline.stock_test import cosine, counts, fifths, pairs, run
 
 DATES = np.array([f"2025-{m:02d}-{d:02d}" for m in range(1, 13) for d in range(1, 29)])
@@ -68,6 +71,22 @@ class TheTest(unittest.TestCase):
 
     def test_says_nothing_when_there_is_nothing(self):
         self.assertEqual(run(self.rows(0), draws=500)["answer"], "none")
+
+
+class Years(unittest.TestCase):
+    def test_counts_companies_not_mentions(self):
+        report = lambda text: {"filed": "2025-02-20", "form": "10-K", "status": "ok", "paragraphs": [text]}
+        companies = [{"ticker": f"T{i}", "reports": [report("AI AI AI" if i < 30 else "We said it plainly.")]} for i in range(120)]
+        self.assertEqual(by_year(companies)["subjects"][0]["share"], [25.0])
+
+
+class EveryParagraphGetsAVector(unittest.TestCase):
+    def test_hyphenated_words_are_counted_the_same_way_everywhere(self):
+        text = "•interruption of service from third-party service providers"
+        company = {"reports": [{"paragraphs": [text]}, {"paragraphs": [text + " again"]}]}
+        kept = unique_paragraphs([company])
+        self.assertEqual(len(kept), 2)
+        compare([text], [text + " again"], {t: np.ones(3) for t in kept})
 
 
 class Storage(unittest.TestCase):
