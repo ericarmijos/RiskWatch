@@ -28,7 +28,6 @@ jobs:
           SHARD: ${{ matrix.part }}/4
           SEC_PER_SECOND: 2
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
-          LIMIT: 3
         run: python -m pipeline.collect raw/filings-${{ matrix.part }}.jsonl.xz
       - uses: actions/upload-artifact@v4
         with:
