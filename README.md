@@ -36,7 +36,17 @@ No framework and no build step.
 
 ## What is loaded
 
-42 S&P 500 companies and 4,309 risks, mostly from reports filed in 2025. Three of them (Citigroup, Nvidia and Oracle) have two reports, so they also have comparisons. `python3 -m pipeline.collect` covers the whole index.
+- **The map:** 60,520 risks from 491 S&P 500 companies and 16 foreign ones, each from its newest annual report, most compared with the year before.
+- **The history:** 6,129 annual reports since 2014. About 2% could not be read, mostly because the risk section is in a separate document.
+- **Not included:** companies whose newest risk section could not be read. The site lists them under "How it works".
+
+## What it found
+
+**When a company rewrites its risk section, its stock tends to do worse. Not every year.** Across 4,938 reports, the fifth of companies that rewrote the most ended 5.1 percentage points behind the fifth that rewrote the least over the next year (95% range: 1.6 to 8.8). The rules were committed before any data was collected: [docs/stock-test.md](docs/stock-test.md).
+
+It leans on a few years. The gap was there in 6 of 11, and without 2020 the range reaches zero. The site shows both.
+
+**AI went from 1% of S&P 500 risk sections in 2014 to 96% in 2026.** The site has the same chart for tariffs, ransomware, inflation and eight other subjects.
 
 ## Run it
 

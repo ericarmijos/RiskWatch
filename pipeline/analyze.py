@@ -10,6 +10,7 @@ For companies with two reports we also list what was added, removed or reworded.
 import datetime
 import json
 import pathlib
+import re
 import shutil
 import sys
 from collections import Counter
@@ -35,6 +36,8 @@ NOTICES = {
     "3.01": "Stock listing notice", "4.01": "Changed auditors", "4.02": "Past financials can't be relied on",
     "5.01": "Change of control", "5.02": "Leadership change",
 }
+
+OTHER_ITEM = re.compile(r"^\W*item\s*(1|2|3|7)\W+(business|properties|legal proceedings|management.s discussion)\b.{0,60}$", re.I)
 
 
 def with_titles(paragraphs):
@@ -76,6 +79,33 @@ def extras(folder):
     return [name for name in ("test", "years") if (folder / f"{name}.json").exists()]
 
 
+def headlines(folder):
+    """The numbers the front page quotes from the result files."""
+    out = {}
+    if (folder / "test.json").exists():
+        out["gap"] = json.loads((folder / "test.json").read_text())["main"]["gap"]
+    if (folder / "years.json").exists():
+        t = json.loads((folder / "years.json").read_text())
+        out["ai"] = [t["years"][0], t["subjects"][0]["share"][0], t["years"][-1], t["subjects"][0]["share"][-1]]
+    return out
+
+
+def size(report):
+    return sum(map(len, report["paragraphs"]))
+
+
+def problem(company, followed):
+    """Why a company cannot be shown, or an empty string."""
+    if company["error"] or not company["reports"]:
+        return company["error"] or "no annual report"
+    newest = company["reports"][0]
+    if newest["status"] != "ok":
+        return newest["status"]
+    if any(OTHER_ITEM.match(p) for p in newest["paragraphs"]):
+        return "ran into another part of the report"
+    return "" if not company["foreign"] or company["ticker"] in followed else "not checked"
+
+
 def notices(events):
     out = []
     for e in events:
@@ -90,10 +120,11 @@ def main(raw, vectors_file, target):
     shutil.rmtree(target / "c", ignore_errors=True)
     (target / "c").mkdir(parents=True)
     loaded = read(raw)
-    companies = [c for c in loaded if c["reports"] and c["reports"][0]["status"] == "ok"]
-    companies.sort(key=lambda c: c["ticker"])
-    skipped = [{"t": c["ticker"], "why": c["error"] or (c["reports"] or [{"status": "no annual report"}])[0]["status"]}
-               for c in loaded if c not in companies]
+    followed = {line.split(",")[0] for line in (pathlib.Path(__file__).parent / "foreign.txt").read_text().split("\n")}
+    why = {c["ticker"]: problem(c, followed) for c in loaded}
+    companies = [c for c in loaded if not why[c["ticker"]]]
+    skipped = [{"t": c["ticker"], "why": why[c["ticker"]]} for c in loaded
+               if why[c["ticker"]] and (not c["foreign"] or c["ticker"] in followed)]
 
     texts = unique_paragraphs(loaded)
     vector_of = dict(zip(texts, load(vectors_file, texts)))
@@ -126,13 +157,17 @@ def main(raw, vectors_file, target):
     np.add.at(share, (owner, topic), 1)
     share /= share.sum(1, keepdims=True)
     usual = share.mean(0)
+    # What stands out is measured against the same industry, so a drug company
+    # writing about drugs is not news.
+    sector = np.array([c["sector"] for c in companies])
+    peers_usual = np.stack([share[sector == s].mean(0) if (sector == s).sum() >= 8 else usual for s in sector])
 
     index, changed_total = [], Counter()
     for n, c in enumerate(companies):
         mine = np.flatnonzero(owner == n)
         now = c["reports"][0]
-        stands_out = sorted(((share[n, k] / usual[k], k) for k in range(len(TOPICS)) if share[n, k] >= 0.05), reverse=True)
-        entry = {"t": c["ticker"], "n": c["name"], "s": c["sector"], "i": c["industry"], "from": int(mine[0]),
+        stands_out = sorted(((share[n, k] / max(peers_usual[n, k], 0.005), k) for k in range(len(TOPICS)) if share[n, k] >= 0.08), reverse=True)
+        entry = {"t": c["ticker"], "n": c["name"], "s": c["sector"], "i": c["industry"], "f": int(c["foreign"]), "from": int(mine[0]),
                  "to": int(mine[-1]) + 1, "filed": now["filed"], "period": now["period"], "url": now["url"],
                  "topics": [int(x) for x in np.bincount(topic[mine], minlength=len(names))],
                  "rare": int((peers[mine] == 0).sum()),
@@ -141,7 +176,8 @@ def main(raw, vectors_file, target):
         for p in mine:
             close = [int(k) for k in np.argsort(-best[p])[:3] if best[p, k] >= SAME_RISK]
             detail["risks"].append([points[p][1], points[p][2], int(topic[p]), int(peers[p]), close])
-        if len(c["reports"]) > 1 and c["reports"][1]["status"] == "ok":
+        # A section three times longer than last year's was usually cut short in one of them.
+        if len(c["reports"]) > 1 and c["reports"][1]["status"] == "ok" and 1 / 3 < size(now) / size(c["reports"][1]) < 3:
             old = c["reports"][1]
             changes = compare(old["paragraphs"], now["paragraphs"], vector_of)
             count = Counter(x.status for x in changes)
@@ -166,9 +202,9 @@ def main(raw, vectors_file, target):
     (target / "search.bin").write_bytes(np.round(small * 127).astype(np.int8).tobytes())
     (target / "axes.bin").write_bytes(np.vstack([center, axes]).astype("<f4").tobytes())
     (target / "index.json").write_text(json.dumps({
-        "built": datetime.date.today().isoformat(), "total": len(loaded), "paragraphs": len(V),
+        "built": datetime.date.today().isoformat(), "total": len(companies) + len(skipped), "paragraphs": len(V),
         "size": len(axes), "topics": names, "places": places, "usual": [round(float(u), 4) for u in usual],
-        "companies": index, "skipped": skipped, "results": extras(target)}, ensure_ascii=False, separators=(",", ":")))
+        "companies": index, "skipped": skipped, "results": extras(target), "headlines": headlines(target)}, ensure_ascii=False, separators=(",", ":")))
     print(len(index), "companies,", len(V), "risks,", dict(changed_total), "skipped", skipped)
 
 

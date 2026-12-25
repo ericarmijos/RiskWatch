@@ -62,8 +62,8 @@ function yearsChart(years) {
 }
 
 const ANSWER = {
-    worse: ["Yes. Companies that rewrote more did worse.", "The likely range is entirely below zero, which matches the study."],
-    better: ["No. Companies that rewrote more did better.", "The likely range is entirely above zero, the opposite of what the study found."],
+    worse: ["Yes, on average. Not every year.", "The likely range is entirely below zero, which matches the study."],
+    better: ["No. They did better.", "The likely range is entirely above zero, the opposite of what the study found."],
     none: ["No clear difference.", "The likely range includes zero, so these reports cannot show that rewriting them matters for the stock."]
 };
 const when = r => r.days < 0 ? `The ${-r.days} trading days before the report` : `${r.days} trading days after`;
@@ -77,11 +77,15 @@ export async function testPage(panel, still) {
     panel.innerHTML = `<h1>When a company rewrites its risks, does the stock fall?</h1>
         <p class="lead">A 2020 study said yes, using reports from 1995 to 2014. This checks ${m.reports.toLocaleString("en-US")} newer reports from ${m.companies} S&amp;P 500 companies.</p>
         <h2>${title}</h2>
-        <p>Over the next year, the fifth that rewrote the most ended <b>${Math.abs(m.gap).toFixed(1)}%</b> ${m.gap < 0 ? "behind" : "ahead of"} the fifth that rewrote the least. ${why} That range is ${signed(m.low)} to ${signed(m.high)}.</p>
+        <p>Over the next year, the fifth that rewrote the most ended <b>${Math.abs(m.gap).toFixed(1)} percentage points</b> ${m.gap < 0 ? "behind" : "ahead of"} the fifth that rewrote the least. ${why} That range is ${signed(m.low)} to ${signed(m.high)}.</p>
         <div class="figure"><h3>Average stock move in the next year, compared with the market</h3>${fifthsChart(m.fifths, m.days)}<p class="small">Each line shows the likely range around the dot.</p></div>
         <div class="figure"><h3>Most rewritten minus least rewritten, by year the report came out</h3>${yearsChart(m.years)}<p class="small">Below zero, the companies that rewrote more did worse. That happened in ${bad} of ${m.years.length} years.</p></div>
         <h2>Checked other ways</h2>
         <table class="results"><thead><tr><th>Test</th><th>Gap</th><th>Likely range</th></tr></thead><tbody>${[m, ...t.checks].map(r => `<tr><td>${what(r)}</td><td>${signed(r.gap)}</td><td>${signed(r.low)} to ${signed(r.high)}</td></tr>`).join("")}</tbody></table>
+        <h2>Where it is weak</h2>
+        <p>The gap leans on a few years. These two harder checks were added after the result was known, to see if it would break.</p>
+        <table class="results"><thead><tr><th>Harder check</th><th>Gap</th><th>Likely range</th></tr></thead><tbody>${t.added.map(r => `<tr><td>${r.what}</td><td>${signed(r.gap)}</td><td>${signed(r.low)} to ${signed(r.high)}</td></tr>`).join("")}</tbody></table>
+        ${t.added.some(r => r.answer === "none") ? `<p>${t.added.every(r => r.answer === "none") ? "Both ranges reach" : "One range reaches"} zero, so ${m.years.length} years is not enough to be sure. It is a pattern worth watching, not a rule.</p>` : ""}
         <div class="text"><h2>How it was done</h2><p>The rules were written down before any data was collected, so the test could not be adjusted to get a better answer. <a href="https://github.com/ericarmijos/RiskWatch/blob/main/docs/stock-test.md" target="_blank" rel="noopener">Read the plan</a>.</p>
         <ul><li>The clock starts at the first closing price after the report came out.</li><li>The market's own move is taken off every number.</li><li>Only companies in the index today are included. Ones that failed or were dropped are missing.</li><li>This tests one idea. It is not investment advice.</li></ul></div>`;
     tips(panel);

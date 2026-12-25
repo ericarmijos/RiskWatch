@@ -9,7 +9,7 @@ from pipeline.embed import unique_paragraphs
 from pipeline.extract import extract_risk_factors
 from pipeline.moves import moves
 from pipeline.years import by_year
-from pipeline.stock_test import cosine, counts, fifths, pairs, run
+from pipeline.stock_test import cosine, counts, fifths, pairs, pick_years, run
 
 DATES = np.array([f"2025-{m:02d}-{d:02d}" for m in range(1, 13) for d in range(1, 29)])
 
@@ -78,6 +78,14 @@ class Years(unittest.TestCase):
         report = lambda text: {"filed": "2025-02-20", "form": "10-K", "status": "ok", "paragraphs": [text]}
         companies = [{"ticker": f"T{i}", "reports": [report("AI AI AI" if i < 30 else "We said it plainly.")]} for i in range(120)]
         self.assertEqual(by_year(companies)["subjects"][0]["share"], [25.0])
+
+
+class YearsAsTheUnit(unittest.TestCase):
+    def test_a_few_big_years_are_not_enough(self):
+        self.assertEqual(pick_years([{"gap": g} for g in (-23, -18, -14, 1, 6, 7, 10, 0)])["answer"], "none")
+
+    def test_a_steady_gap_is(self):
+        self.assertEqual(pick_years([{"gap": g} for g in (-5, -4, -6, -3, -5, -7, -4, -5)])["answer"], "worse")
 
 
 class EveryParagraphGetsAVector(unittest.TestCase):

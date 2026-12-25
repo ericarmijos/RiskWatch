@@ -10,7 +10,9 @@ How matching works:
 3. Pairs are taken from the best score down, each paragraph used once. Going
    best-first across the whole report matters: taking paragraphs in reading
    order lets an early paragraph steal a later one's true match.
-4. Anything left over is "new" or "removed".
+4. Anything left over is "new" or "removed", unless its sentences are all in the
+   other report already. Some companies only break their paragraphs in other
+   places, and that is not news.
 """
 import difflib
 import math
@@ -22,6 +24,7 @@ import numpy as np
 
 MATCH_THRESHOLD = 0.50     # below this, two paragraphs are different risks
 MIN_WORDS = 8              # shorter lines are headings
+MOVED = 0.9                # share of a paragraph that must appear word for word to count as moved
 
 # Wording that says a risk already happened, not that it might.
 HAPPENED = re.compile(
@@ -104,6 +107,16 @@ def sentences(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z“\"])", text) if s.strip()]
 
 
+def already_there(text, other):
+    """True when nearly every word of `text` is in sentences the other report also has."""
+    found = total = 0
+    for sentence in sentences(text):
+        w = words(sentence)
+        total += len(w)
+        found += len(w) * (f" {' '.join(w)} " in other)
+    return total > 0 and found >= MOVED * total
+
+
 def topic_words(sentence):
     """The words that say what a sentence is about, with simple endings cut."""
     return {re.sub(r"(ings?|ed|ly|s)$", "", w) for w in words(sentence)
@@ -171,19 +184,23 @@ def compare(old_paragraphs, new_paragraphs, vector_of, threshold=MATCH_THRESHOLD
             taken.add(i)
 
     # 4. Describe every paragraph.
+    whole_old, whole_new = (f" {' '.join(w for p in side for w in words(p))} " for side in (old, new))
     said_before = [topic_words(s) for p in old for s in sentences(p) if ALREADY_SAID.search(s)]
     changes = []
     for j, text in enumerate(new):
-        if j not in match:
+        if j not in match and already_there(text, whole_old):
+            changes.append(Change("same", text, text, 1.0))
+        elif j not in match:
             changes.append(Change("new", new=text, words_changed=len(text.split())))
-            continue
-        before = old[match[j]]
-        if score_of[j] == 1.0 and words(before) == words(text):
-            changes.append(Change("same", before, text, 1.0))
+        elif words(old[match[j]]) == words(text):
+            changes.append(Change("same", old[match[j]], text, 1.0))
+        elif already_there(text, whole_old) and already_there(old[match[j]], whole_new):
+            changes.append(Change("same", old[match[j]], text, 1.0))
         else:
+            before = old[match[j]]
             changes.append(Change("edited", before, text, round(score_of[j], 3),
                                   _count_changed(before, text), newly_happened(before, text, said_before)))
     for i, text in enumerate(old):
-        if i not in taken:
+        if i not in taken and not already_there(text, whole_new):
             changes.append(Change("removed", old=text, words_changed=len(text.split())))
     return changes

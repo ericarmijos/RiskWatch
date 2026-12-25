@@ -69,15 +69,29 @@ function wireAsk() {
 
 /* Pages */
 
+const coverage = () => {
+    const foreign = data.companies.filter(c => c.f).length;
+    return `${data.companies.length - foreign} S&amp;P 500 companies${foreign ? ` and ${foreign} foreign ones` : ""}`;
+};
+
+const findings = () => {
+    const { gap, ai } = data.headlines || {};
+    if (gap === undefined && !ai) return "";
+    return `<h2>What the reports show</h2><ul class="found">
+        ${gap === undefined ? "" : `<li><a href="#/test">On average, companies that rewrote their risks the most ${gap < 0 ? "trailed" : "beat"} the ones that changed the least by ${Math.abs(gap).toFixed(1)} points over the next year</a></li>`}
+        ${ai ? `<li><a href="#/years">AI went from ${Math.round(ai[1])}% of companies in ${ai[0]} to ${Math.round(ai[3])}% in ${ai[2]}</a></li>` : ""}</ul>`;
+};
+
 const pages = {
     home() {
         map.highlight(null);
         panel.innerHTML = `<h1>What are America's biggest companies afraid of?</h1>
-            <p class="lead">Every dot is one risk from an annual report. AI read ${data.paragraphs.toLocaleString("en-US")} of them from ${data.companies.length} S&amp;P 500 companies and put similar ones next to each other.</p>
+            <p class="lead">Every dot is one risk from an annual report. AI read ${data.paragraphs.toLocaleString("en-US")} of them from ${coverage()} and put similar ones next to each other.</p>
             ${askBox()}
             <div class="tries">${EXAMPLES.map(e => `<button type="button">${e}</button>`).join("")}</div>
+            ${findings()}
             <h2>What sets each company apart</h2>
-            <p class="small">How much more a company writes about a topic than the average company here.</p>
+            <p class="small">How much more a company writes about a topic than others in its industry.</p>
             <ul class="more" style="margin-top:8px">${data.companies.flatMap(c => c.more.slice(0, 1).map(([k, r]) => ({ c, k, r }))).sort((a, b) => b.r - a.r).slice(0, 8)
                 .map(({ c, k, r }) => `<li><strong>${r}x</strong><span>${link(c)}<br>${dot(k)}</span></li>`).join("")}</ul>
             <p style="margin-top:14px"><a href="#/companies">See all ${data.companies.length} companies</a></p>`;
@@ -143,7 +157,7 @@ const pages = {
         const mine = screen, c = data.companies[data.byTicker.get(ticker.toUpperCase())];
         if (!c) {
             if (store.hasServer) return liveCompany(ticker.toUpperCase());
-            panel.innerHTML = `<h1>${escape(ticker)} is not on the map yet</h1><p class="lead">${data.companies.length} of the ${data.total > 400 ? data.total : 503} S&amp;P 500 companies are loaded so far.</p><p style="margin-top:20px"><a class="btn" href="#/companies">See the companies</a></p>`;
+            panel.innerHTML = `<h1>${escape(ticker)} is not on the map yet</h1><p class="lead">${data.skipped.some(s => s.t === ticker.toUpperCase()) ? "Its risk section is in a separate document or could not be read." : `The map covers ${coverage()}.`}</p><p style="margin-top:20px"><a class="btn" href="#/companies">See the companies</a></p>`;
             return map.highlight(null);
         }
         map.highlight(range(c));
@@ -152,7 +166,7 @@ const pages = {
         if (mine !== screen) return;
         panel.innerHTML = `<h1>${escape(c.n)}</h1><p class="lead">${escape(c.i)}. Annual report for the year ending ${day(c.period)}. <a href="${c.url}" target="_blank" rel="noopener">Read it at the SEC</a></p>
             <dl class="facts"><div><dt>risks</dt><dd>${c.to - c.from}</dd></div><div><dt>no other company here says</dt><dd>${c.rare}</dd></div>${c.pair ? `<div><dt>added since ${day(c.pair.period)}</dt><dd>${c.pair.new}</dd></div>` : ""}</dl>
-            ${c.more.length ? `<h2>Writes about this more than others</h2><ul class="more">${c.more.map(([k, r]) => `<li><strong>${r}x</strong>${dot(k)}</li>`).join("")}</ul>` : ""}
+            ${c.more.length ? `<h2>Writes about this more than its industry</h2><ul class="more">${c.more.map(([k, r]) => `<li><strong>${r}x</strong>${dot(k)}</li>`).join("")}</ul>` : ""}
             <p style="margin-top:20px"><button type="button" class="btn" id="save">${saved ? "Remove from saved" : "Save this company"}</button></p>
             <div class="tabs"><a href="#/c/${c.t}" ${tab === "risks" ? 'aria-current="page"' : ""}>Risks</a>${c.pair ? `<a href="#/c/${c.t}/changes" ${tab === "changes" ? 'aria-current="page"' : ""}>What changed</a>` : ""}${detail.notices.length ? `<a href="#/c/${c.t}/news" ${tab === "news" ? 'aria-current="page"' : ""}>Since then</a>` : ""}</div><div id="tab"></div>`;
         let on = saved;
@@ -165,7 +179,7 @@ const pages = {
     changes() {
         map.highlight(null);
         const pairs = data.companies.filter(c => c.pair).sort((a, b) => b.pair.new - a.pair.new);
-        panel.innerHTML = `<h1>What companies quietly changed</h1><p class="lead">Most of a risk section is copied from an earlier report. These pages show only the parts that were added, removed or reworded.</p><h2>Reports compared</h2>` +
+        panel.innerHTML = `<h1>What companies quietly changed</h1><p class="lead">Most of a risk section is copied from an earlier report. These pages show only the parts that were added, removed or reworded. A paragraph that was only moved or split does not count.</p><h2>Reports compared</h2>` +
             pairs.map(c => `<a class="co" href="#/c/${c.t}/changes"><b>${escape(c.n)}</b><span class="small">${many(c.pair.new, "new risk")}</span><span class="small">${day(c.pair.period)} to ${day(c.period)}: ${c.pair.removed} removed, ${c.pair.edited} reworded, ${c.pair.same} unchanged</span></a>`).join("") +
             (pairs.length < data.companies.length ? `<p class="small" style="margin-top:18px">The other ${data.companies.length - pairs.length} companies have one report loaded so far. A comparison needs two.</p>` : "");
     },
@@ -197,7 +211,7 @@ const pages = {
 
     how() {
         map.highlight(null);
-        panel.innerHTML = `<h1>How it works</h1><p class="lead">Public companies must list their biggest risks every year in a report called a 10-K. RiskWatch reads those lists.</p>
+        panel.innerHTML = `<h1>How it works</h1><p class="lead">Public companies must list their biggest risks every year in a report called a 10-K, or a 20-F for foreign companies. RiskWatch reads those lists.</p>
             <ol class="steps" style="margin-top:24px">
                 <li><b>1</b><span>Find the risk section in each report. Every company formats it differently, so this takes the most code.</span></li>
                 <li><b>2</b><span>Turn each paragraph into 384 numbers with a small language model (all-MiniLM-L6-v2). Paragraphs that mean the same thing get similar numbers, even with different words.</span></li>
@@ -206,7 +220,7 @@ const pages = {
             </ol>
             <div class="text"><h2>Your search stays with you</h2><p>The model runs in your browser. What you type is never sent anywhere.</p>
             <h2>What to keep in mind</h2><ul>
-                <li>${data.companies.length} S&amp;P 500 companies are loaded so far, mostly from reports filed in 2025. "Unusual" means unusual among these companies.</li>
+                <li>The map covers ${coverage()}, using each one's newest annual report. "Unusual" means unusual among these companies.</li>
                 <li>Topics are the model's best guess. Some paragraphs fit two topics and get one.</li>
                 <li>Two paragraphs count as "very close" when their similarity is 0.70 or higher out of 1.</li>
                 ${data.skipped.length ? `<li>Not included: ${data.skipped.map(s => s.t).join(", ")}, because the risk section is in a separate document or could not be read.</li>` : ""}

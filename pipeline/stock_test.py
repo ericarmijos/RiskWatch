@@ -93,17 +93,34 @@ def run(rows, days=MAIN, against=1, score="cosine", draws=DRAWS, seed=2026):
             "years": [{"year": y, "gap": pct(g), "n": int(sum(r["year"] == y for r in rows))} for y, g in zip(years, by_year)]}
 
 
+def pick_years(by_year, draws=DRAWS, seed=2026):
+    """The same average, with the range from picking whole years at random instead of companies.
+
+    Companies move together inside a year, so this is the harder test.
+    """
+    gaps = np.array([y["gap"] for y in by_year])
+    pick = np.random.default_rng(seed)
+    again = gaps[pick.integers(0, len(gaps), (draws, len(gaps)))].mean(1)
+    low, high = np.quantile(again, [0.025, 0.975])
+    return {"gap": round(float(gaps.mean()), 2), "low": round(float(low), 2), "high": round(float(high), 2),
+            "answer": "worse" if high < 0 else "better" if low > 0 else "none"}
+
+
 def main(folder, moves_file, target):
     companies = [c for c in read(folder) if not c["foreign"]]
     prices = json.loads(pathlib.Path(moves_file).read_text())
     rows = list(pairs(companies, prices["moves"]))
+    first = run(rows)
+    hardest = max(first["years"], key=lambda y: abs(y["gap"]))["year"]
     result = {
-        "last_day": prices["last_day"], "source": prices["source"], "pairs": len(rows), "main": run(rows),
+        "last_day": prices["last_day"], "source": prices["source"], "pairs": len(rows), "main": first,
         "checks": [run(rows, 63), run(rows, 126), run(rows, against=2), run(rows, score="jaccard"), run(rows, -250)],
-        "scores": {f"{r['ticker']}|{r['filed']}": round(r["cosine"], 4) for r in rows},
+        # Added after the main result was known. docs/stock-test.md says so too.
+        "added": [{"what": f"Without {hardest}, the year with the biggest gap", **run([r for r in rows if r["year"] != hardest])},
+                  {"what": "Range from picking whole years at random, not companies", **pick_years(first["years"])}],
     }
     pathlib.Path(target).write_text(json.dumps(result, separators=(",", ":")))
-    for r in [result["main"], *result["checks"]]:
+    for r in [result["main"], *result["checks"], *result["added"]]:
         print({k: v for k, v in r.items() if k not in ("fifths", "years")})
 
 

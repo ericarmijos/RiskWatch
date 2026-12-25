@@ -55,4 +55,9 @@ The range around that number comes from redoing the math 5,000 times with compan
 
 ## Changes since this was written
 
-None.
+No rule above was changed. After the main result was known, two harder checks were added, because the gap turned out to lean on a few years:
+
+1. The same test without the single year that has the biggest gap.
+2. A range that comes from picking whole years at random instead of companies.
+
+They are shown on the site in their own table, marked as added later.

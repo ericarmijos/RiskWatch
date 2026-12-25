@@ -127,7 +127,8 @@ textarea { width: 100%; min-height: 76px; border: 1px solid #aeb4d2; border-radi
 .chart-tip { position: absolute; z-index: 5; max-width: 260px; padding: 8px 12px; border-radius: 7px; background: var(--ink); color: #fff; font-size: 14px; line-height: 1.35; pointer-events: none; }
 #panel { position: relative; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; margin-top: 6px; }
-.results { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.results { width: 100%; border-collapse: collapse; font-size: 15px; } .results td:not(:first-child) { font-variant-numeric: tabular-nums; }
+.found { list-style: none; } .found li { padding: 12px 0; border-top: 1px solid var(--line); font-weight: 600; line-height: 1.4; }
 .results th { text-align: left; font-weight: 650; color: var(--muted); font-size: 14px; } .results th, .results td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .results td:not(:first-child), .results th:not(:first-child) { white-space: nowrap; text-align: right; } .scroll { overflow-x: auto; }
 details { margin-top: 20px; } summary { cursor: pointer; font-weight: 650; }

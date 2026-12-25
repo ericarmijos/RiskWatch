@@ -78,6 +78,12 @@ class CompareTests(unittest.TestCase):
         close = Vectors({self.A: np.array([1.0, 0.0]), rewritten: np.array([0.98, 0.199])})
         self.assertEqual([c.status for c in compare([self.A], [rewritten], close)], ["edited"])
 
+    def test_a_paragraph_split_in_two_is_not_news(self):
+        both = f"{self.A} {self.B}"
+        meaning = Vectors()
+        self.assertEqual({c.status for c in compare([both], [self.A, self.B], meaning)}, {"same"})
+        self.assertEqual({c.status for c in compare([self.A, self.B], [both], meaning)}, {"same"})
+
     def test_flags_could_becoming_have(self):
         before = "A cyberattack on our systems could cause losses and damage our reputation with customers."
         after = "A cyberattack on our systems occurred and we have incurred losses that damage our reputation with customers."

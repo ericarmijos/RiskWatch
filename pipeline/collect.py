@@ -3,7 +3,7 @@
 For each report we save the paragraphs of its Risk Factors section, plus the
 8-K notices filed since the newest one. American companies file Form 10-K.
 Foreign companies listed in the US file Form 20-F, and foreign.txt lists the
-ones we follow.
+ones we follow, each checked by eye.
 
 The SEC allows 10 requests a second. One shared limiter keeps all threads
 under the number in SEC_PER_SECOND. The work can be split between machines
